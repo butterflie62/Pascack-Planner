@@ -7,6 +7,7 @@
     <title>Explore Courses | Pascack Planner</title>
     <link href="./style.css" rel="stylesheet">
     <script src="./program-data.js" defer></script>
+    <script src="./student-data.js" defer></script>
     <script src="./programs.js" defer></script>
 </head>
 <body>
@@ -16,11 +17,11 @@
             <span>Pascack <strong>Planner</strong></span>
         </a>
         <nav class="site-nav" aria-label="Main navigation">
-            <a href="./planner.html">My Schedule</a>
-            <a href="./interests.html">My Interests</a>
+            <a href="./planner.html">Build Schedule</a>
+            <a href="./interests.html">Explore Interests</a>
             <a href="./programs.html" aria-current="page">Program of Studies</a>
-            <a href="./roadmap.html">Road Map</a>
-            <a href="./profile.html">My Plan</a>
+            <a href="./roadmap.html">My Pathway</a>
+            <a href="./profile.html">Student Record</a>
             <a class="nav-signin" href="./planner.html#auth-panel">Sign in / Sign up</a>
         </nav>
     </header>
@@ -88,6 +89,7 @@
                     </label>
                     <button class="catalog-reset" id="catalog-reset" type="button">Clear filters</button>
                 </div>
+                <p class="planner-status" id="catalog-status" role="status" aria-live="polite"></p>
                 <section class="catalog-results" id="catalog-results" aria-live="polite" aria-labelledby="catalog-results-title" hidden>
                     <div class="catalog-results-heading">
                         <h3 id="catalog-results-title">Matching courses</h3>

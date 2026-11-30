@@ -20,11 +20,11 @@
             <span>Pascack <strong>Planner</strong></span>
         </a>
         <nav class="site-nav" aria-label="Main navigation">
-            <a href="./planner.html" aria-current="page">My Schedule</a>
-            <a href="./interests.html">My Interests</a>
+            <a href="./planner.html" aria-current="page">Build Schedule</a>
+            <a href="./interests.html">Explore Interests</a>
             <a href="./programs.html">Program of Studies</a>
-            <a href="./roadmap.html">Road Map</a>
-            <a href="./profile.html">My Plan</a>
+            <a href="./roadmap.html">My Pathway</a>
+            <a href="./profile.html">Student Record</a>
             <a class="nav-signin" href="#auth-panel">Sign in / Sign up</a>
         </nav>
     </header>
@@ -47,8 +47,18 @@
                         <h2 id="plan-heading">Build your four-year schedule.</h2>
                         <p class="planner-copy" id="signed-in-email"></p>
                     </div>
-                    <button class="button button-outline" id="sign-out-button" type="button" hidden>Sign out</button>
+                    <div class="planner-toolbar-actions">
+                        <a class="button button-navy" id="continue-planning" href="#quick-class-form">Continue: add a class</a>
+                        <button class="button button-outline" id="sign-out-button" type="button" hidden>Sign out</button>
+                    </div>
                 </div>
+
+                <nav class="planner-stepper" aria-label="Planning steps">
+                    <a href="#current-grade" data-planning-step="grade"><strong>1</strong><span>Set your grade</span></a>
+                    <a href="#quick-class-form" data-planning-step="classes"><strong>2</strong><span>Add classes you know</span></a>
+                    <a href="#suggested-courses-title" data-planning-step="recommendations"><strong>3</strong><span>Explore next courses</span></a>
+                    <a href="#sheet-title" data-planning-step="schedule"><strong>4</strong><span>Shape your schedule</span></a>
+                </nav>
 
                 <div class="planner-controls">
                     <label class="planner-field">
@@ -61,8 +71,14 @@
                         </select>
                     </label>
                     <div>
-                        <p class="planner-copy">Earlier grades are read-only transcript history until you choose Edit earlier courses. Every grade starts with eight slots, and you can add more when needed.</p>
+                        <p class="planner-copy">Earlier grades are read-only until you choose Edit earlier courses. Your choices save on this device automatically.</p>
                     </div>
+                </div>
+
+                <div class="planner-empty-state" id="planner-empty-state">
+                    <strong>Your schedule starts here.</strong>
+                    <span>Choose your grade, add a few classes you’ve taken or are taking, and we’ll help you see possible next steps.</span>
+                    <a class="text-link" href="#quick-class-form">Add your first class <span aria-hidden="true">→</span></a>
                 </div>
 
                 <section class="planner-start-panel" aria-labelledby="add-class-title">
@@ -75,6 +91,10 @@
                         <label class="planner-field">
                             <span>Subject</span>
                             <select id="quick-subject" required></select>
+                        </label>
+                        <label class="planner-field">
+                            <span>Find a course</span>
+                            <input id="quick-course-search" type="search" placeholder="Search courses in this subject" autocomplete="off">
                         </label>
                         <label class="planner-field">
                             <span>Course</span>
@@ -91,7 +111,7 @@
                         </label>
                         <label class="planner-field">
                             <span>Status</span>
-                            <select id="quick-status">
+                            <select id="quick-status" required>
                                 <option value="completed">Completed</option>
                                 <option value="current">Taking now</option>
                                 <option value="planned">Plan to take</option>
@@ -99,7 +119,7 @@
                         </label>
                         <button class="button button-navy" type="submit">Add class</button>
                     </form>
-                    <a class="text-link" href="#transcript-import">Have a transcript? Import it after signing in <span aria-hidden="true">→</span></a>
+                    <a class="text-link" href="#transcript-import">Have a transcript? Review the optional import <span aria-hidden="true">→</span></a>
                 </section>
 
                 <section class="planner-guidance-grid" aria-label="Schedule guidance">
@@ -107,15 +127,16 @@
                         <div>
                             <p class="eyebrow eyebrow-dark">Step 2 · Keep requirements in view</p>
                             <h3 id="requirements-progress-title">Graduation progress</h3>
-                            <p class="planner-copy">Estimates based on your saved classes. Check credits and eligibility with your counselor.</p>
+                            <p class="planner-copy">See what looks complete, what’s on track, and where you may need more courses.</p>
                         </div>
+                        <div id="requirement-summary" class="requirement-summary"></div>
                         <div id="requirement-progress" class="requirement-progress"></div>
                         <a class="text-link" href="./electives.html">How course credits count <span aria-hidden="true">→</span></a>
                     </section>
                     <section class="planner-guidance-card" aria-labelledby="suggested-courses-title">
                         <div>
                             <p class="eyebrow eyebrow-dark">Step 3 · Choose what’s next</p>
-                            <h3 id="suggested-courses-title">Good next courses</h3>
+                            <h3 id="suggested-courses-title">Possible next courses</h3>
                             <p class="planner-copy" id="recommendation-copy"></p>
                         </div>
                         <div id="suggested-course-list" class="suggested-course-list"></div>
@@ -159,8 +180,8 @@
                             <button class="button button-navy" id="save-plan-button" type="button">Save plan</button>
                         </div>
                     </div>
-                    <p class="planner-copy">Each grade starts with eight course slots; add more if you need them. Slot suggestions are optional, and any catalog course can go in any slot. Earlier grades are read-only until you choose Edit courses. Use the custom course option for a class that does not appear in the catalog.</p>
-                    <p class="planner-copy">This is a draft, not a placement or graduation audit. Check course prerequisites and availability with your counselor.</p>
+                    <p class="planner-copy">Add courses to the grade where you expect to take them. You can move them, add more slots, or use a custom course if it’s missing from the catalog.</p>
+                    <p class="planner-copy">This draft is not a placement or graduation audit. Check course prerequisites and availability with your counselor.</p>
                     <p class="planner-status" id="plan-status" role="status" aria-live="polite"></p>
                     <div class="year-plan-table-wrap" role="region" aria-label="Editable four-year course spreadsheet" tabindex="0">
                         <table class="year-plan-table">

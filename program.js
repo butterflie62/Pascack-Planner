@@ -146,6 +146,8 @@ const count = document.querySelector("#course-count");
 const noCourses = document.querySelector("#no-courses");
 const specialMessage = document.querySelector("#special-program-message");
 const courseAddStatus = document.querySelector("#course-add-status");
+const gradeFilter = document.querySelector("#course-grade-filter");
+const levelFilter = document.querySelector("#course-level-filter");
 
 function currentStudentGrade() {
     try {
@@ -174,6 +176,18 @@ function courseLevel(title) {
     if (/advanced placement|\bAP\b/i.test(title)) labels.push("AP");
     if (/honors/i.test(title)) labels.push("Honors");
     return labels;
+}
+
+function matchesLevel(course, level) {
+    const hasAP = /advanced placement|\bAP\b/i.test(course.title);
+    const variants = course.title.split("/");
+    const hasHonors = /honors/i.test(course.title);
+    if (level === "ap") return hasAP;
+    if (level === "honors") return hasHonors;
+    if (level === "standard") {
+        return !hasAP && (!hasHonors || (variants.length > 1 && variants.some((variant) => !/honors/i.test(variant))));
+    }
+    return true;
 }
 
 function courseCard(course) {
@@ -233,7 +247,7 @@ function courseCard(course) {
             const addButton = document.createElement("button");
             addButton.type = "button";
             addButton.className = "button button-outline course-plan-add";
-            addButton.textContent = "Add to my schedule";
+            addButton.textContent = "Add to Build Schedule";
             addButton.addEventListener("click", () => {
                 try {
                     const alreadyPlanned = window.StudentPlanner.schedulePlan().courses.some((item) =>
@@ -256,15 +270,20 @@ function courseCard(course) {
     return card;
 }
 
-function renderCourses(query = "") {
-    const term = query.trim().toLocaleLowerCase();
+function renderCourses() {
+    const term = search.value.trim().toLocaleLowerCase();
     const matches = program.courses.filter((course) => {
         const searchable = `${course.title} ${course.grades} ${course.prerequisite}`.toLocaleLowerCase();
-        return searchable.includes(term);
+        const offeredGrades = (course.grades || "").split(",").map((grade) => grade.trim());
+        return (!term || searchable.includes(term)) &&
+            (!gradeFilter.value || offeredGrades.includes(gradeFilter.value)) &&
+            matchesLevel(course, levelFilter.value);
     });
 
     courseGrid.replaceChildren(...matches.map(courseCard));
-    count.textContent = term ? `${matches.length} of ${program.courses.length} courses` : `${program.courses.length} courses`;
+    count.textContent = matches.length === program.courses.length
+        ? `${matches.length} courses`
+        : `${matches.length} of ${program.courses.length} courses`;
     noCourses.hidden = matches.length > 0;
 }
 
@@ -283,7 +302,20 @@ if (!program || !guidance) {
     }));
     document.querySelector("#program-note").textContent = guidance.note;
     search.value = initialSearch;
-    search.addEventListener("input", () => renderCourses(search.value));
+    const preferredGrade = String(currentStudentGrade());
+    if ([...gradeFilter.options].some((option) => option.value === preferredGrade)) {
+        gradeFilter.value = preferredGrade;
+    }
+    search.addEventListener("input", renderCourses);
+    gradeFilter.addEventListener("change", renderCourses);
+    levelFilter.addEventListener("change", renderCourses);
+    document.querySelector("#course-filter-reset").addEventListener("click", () => {
+        search.value = "";
+        gradeFilter.value = "";
+        levelFilter.value = "";
+        renderCourses();
+        search.focus();
+    });
 
     if (program.courses.length) {
         renderCourses(initialSearch);

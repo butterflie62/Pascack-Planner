@@ -96,7 +96,59 @@ function createCourseResult(program, course) {
     link.href = `./program.html?subject=${encodeURIComponent(program.id)}`;
     link.textContent = `Explore ${program.name} courses →`;
     card.append(link);
+
+    if (window.StudentPlanner) {
+        const grades = courseGrades(course.grades);
+        const gradeLabel = document.createElement("label");
+        gradeLabel.className = "planner-field catalog-result-grade";
+        const label = document.createElement("span");
+        label.textContent = "Plan for grade";
+        const gradeSelect = document.createElement("select");
+        gradeSelect.setAttribute("aria-label", `Grade to plan ${course.title}`);
+        for (const grade of grades.length ? grades : ["9", "10", "11", "12"]) {
+            const option = document.createElement("option");
+            option.value = grade;
+            option.textContent = `Grade ${grade}`;
+            gradeSelect.append(option);
+        }
+        try {
+            const preferred = String(window.StudentPlanner.load().profile.currentGrade || "9");
+            if ([...gradeSelect.options].some((option) => option.value === preferred)) {
+                gradeSelect.value = preferred;
+            }
+        } catch (error) {
+            setCatalogStatus(`Your saved student record could not be read: ${error.message}`, true);
+        }
+        gradeLabel.append(label, gradeSelect);
+
+        const addButton = document.createElement("button");
+        addButton.type = "button";
+        addButton.className = "button button-outline";
+        addButton.textContent = "Add to Build Schedule";
+        addButton.addEventListener("click", () => {
+            try {
+                const grade = Number(gradeSelect.value);
+                const courseId = `${program.id}:${program.courses.indexOf(course)}`;
+                const alreadyAdded = window.StudentPlanner.schedulePlan().courses.some((item) =>
+                    item.courseId === courseId && item.grade === grade
+                );
+                if (!alreadyAdded) window.StudentPlanner.addScheduleCourse(program.id, course.title, grade);
+                setCatalogStatus(alreadyAdded
+                    ? `${course.title} is already in your Grade ${grade} schedule draft.`
+                    : `${course.title} added to your Grade ${grade} schedule draft.`);
+            } catch (error) {
+                setCatalogStatus(error.message || "Could not add that course to your schedule.", true);
+            }
+        });
+        card.append(gradeLabel, addButton);
+    }
     return card;
+}
+
+function setCatalogStatus(message, isError = false) {
+    const status = document.querySelector("#catalog-status");
+    status.textContent = message;
+    status.classList.toggle("is-error", isError);
 }
 
 function renderResults() {
