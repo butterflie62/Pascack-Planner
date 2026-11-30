@@ -477,7 +477,8 @@ function addCourseSelect(row, locked, slotNumber, onCourseChange) {
         coursePickerSearch.focus();
     });
 
-    field.append(courseName, chooseButton);
+    field.append(courseName);
+    if (!locked) field.append(chooseButton);
     return field;
 }
 
