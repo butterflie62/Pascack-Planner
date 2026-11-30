@@ -18,18 +18,20 @@ const COURSE_SLOT_SUGGESTIONS = [
 const authPanel = document.querySelector("#auth-panel");
 const authForm = document.querySelector("#auth-form");
 const authStatus = document.querySelector("#auth-status");
-const plannerApp = document.querySelector("#planner-app");
 const planStatus = document.querySelector("#plan-status");
 const currentGradeSelect = document.querySelector("#current-grade");
 const yearPlanGrid = document.querySelector("#year-plan-grid");
 const quickClassForm = document.querySelector("#quick-class-form");
 const quickSubjectSelect = document.querySelector("#quick-subject");
 const quickCourseSelect = document.querySelector("#quick-course");
+const quickCourseSearch = document.querySelector("#quick-course-search");
 const quickGradeSelect = document.querySelector("#quick-grade");
 const quickStatusSelect = document.querySelector("#quick-status");
 const requirementProgress = document.querySelector("#requirement-progress");
+const requirementSummary = document.querySelector("#requirement-summary");
 const suggestedCourseList = document.querySelector("#suggested-course-list");
 const recommendationCopy = document.querySelector("#recommendation-copy");
+const continuePlanningButton = document.querySelector("#continue-planning");
 const transcriptFileInput = document.querySelector("#transcript-file");
 const transcriptStatus = document.querySelector("#transcript-status");
 const transcriptReview = document.querySelector("#transcript-review");
@@ -43,7 +45,6 @@ const deletePlanButton = document.querySelector("#delete-plan-button");
 const signOutButton = document.querySelector("#sign-out-button");
 const planStorageLabel = document.querySelector("#plan-storage-label");
 const accountAccess = document.querySelector(".planner-account-access");
-const ACCOUNT_BACKUP_KEY = "pascack-planner-device-draft-v1";
 
 const catalogCourses = (window.PASCACK_PROGRAMS || []).flatMap((program) =>
     program.courses.map((course, index) => ({
@@ -89,12 +90,21 @@ function newId() {
 }
 
 function createCourseRow(course = {}) {
+    const catalogCourse = coursesById.get(course.courseId);
+    const isCustomCatalogEntry = course.courseId === "pascack-period";
     return {
         id: course.id || newId(),
         grade: Number(course.grade),
-        courseId: coursesById.has(course.courseId) ? course.courseId : "",
-        customTitle: typeof course.customTitle === "string" ? course.customTitle.slice(0, 160) : "",
-        source: course.source === "transcript" ? "transcript" : "planned",
+        courseId: catalogCourse && !isCustomCatalogEntry ? course.courseId : "",
+        customTitle: isCustomCatalogEntry
+            ? catalogCourse.title
+            : typeof course.customTitle === "string" ? course.customTitle.slice(0, 160) : "",
+        source: ["transcript", "manual"].includes(course.source) ? course.source : "planned",
+        status: ["completed", "current", "planned"].includes(course.status)
+            ? course.status
+            : course.source === "transcript" ? "completed" : "planned",
+        credits: Number.isFinite(Number(course.credits)) ? Number(course.credits) : 5,
+        requirement: typeof course.requirement === "string" ? course.requirement : "",
         extraSlot: course.extraSlot === true
     };
 }
@@ -295,13 +305,26 @@ function populateCourseOptions(subjectSelect, courseSelect) {
     }
 
     const program = window.PASCACK_PROGRAMS.find((item) => item.id === subjectSelect.value);
+    const selectedCourse = courseSelect.value;
+    const query = quickCourseSearch?.value.trim().toLocaleLowerCase() || "";
     courseSelect.replaceChildren();
+    const prompt = document.createElement("option");
+    prompt.value = "";
+    prompt.textContent = query ? "Choose a matching course" : "Choose a course";
+    courseSelect.append(prompt);
     for (const [index, course] of (program?.courses || []).entries()) {
+        const searchable = `${course.title} ${course.prerequisite || ""}`.toLocaleLowerCase();
+        if (query && !searchable.includes(query)) continue;
         const option = document.createElement("option");
         option.value = `${program.id}:${index}`;
         option.textContent = course.title;
         courseSelect.append(option);
     }
+    courseSelect.value = selectedCourse && [...courseSelect.options].some((option) => option.value === selectedCourse)
+        ? selectedCourse
+        : "";
+    courseSelect.disabled = courseSelect.options.length <= 1;
+    quickClassForm.querySelector('button[type="submit"]').disabled = courseSelect.disabled || !courseSelect.value;
 }
 
 function rowCourse(row) {
@@ -376,7 +399,7 @@ function commonStartingCourses() {
     return (commonCourses[currentGrade] || []).flatMap(([subjectId, matcher]) => {
         const course = catalogCourses.find((item) =>
             item.subjectId === subjectId && matcher.test(item.title) &&
-            item.grades.split(",").map((grade) => grade.trim()).includes(String(currentGrade))
+            (item.grades || "").split(",").map((grade) => grade.trim()).includes(String(currentGrade))
         );
         return course && !planCourses.some((row) => row.courseId === course.id && row.grade === currentGrade)
             ? [{ course, reason: "A common core starting point" }]
@@ -386,7 +409,7 @@ function commonStartingCourses() {
 
 function recommendations() {
     const eligible = catalogCourses.filter((course) =>
-        course.grades.split(",").map((grade) => grade.trim()).includes(String(currentGrade)) &&
+        (course.grades || "").split(",").map((grade) => grade.trim()).includes(String(currentGrade)) &&
         course.prerequisite && prerequisiteSatisfied(course) &&
         !planCourses.some((row) => row.courseId === course.id && row.grade === currentGrade)
     );
@@ -403,6 +426,7 @@ function recommendations() {
 
 function renderRequirementProgress() {
     requirementProgress.replaceChildren();
+    requirementSummary.replaceChildren();
     let state;
     try {
         state = StudentPlanner.load();
@@ -413,22 +437,46 @@ function renderRequirementProgress() {
         requirementProgress.append(message);
         return;
     }
-    const totals = StudentPlanner.creditTotals(state);
+    const creditsByStatus = { completed: 0, current: 0, planned: 0 };
+    for (const course of Object.values(state.classes)) {
+        if (Object.hasOwn(creditsByStatus, course.status)) {
+            creditsByStatus[course.status] += Number(course.credits) || 0;
+        }
+    }
     const total = document.createElement("p");
     total.className = "requirement-total";
-    total.textContent = `${totals.earned.toFixed(1)} earned/current · ${totals.planned.toFixed(1)} planned / 120 credits estimated`;
+    total.textContent = `${creditsByStatus.completed.toFixed(1)} completed · ${creditsByStatus.current.toFixed(1)} current · ${creditsByStatus.planned.toFixed(1)} planned / 120 estimated credits`;
     requirementProgress.append(total);
     const essential = ["english", "physicalEducation", "mathematics", "science", "socialStudies", "worldLanguages", "arts", "lifeCareers", "financialLiteracy"];
+    const summaryCounts = { met: 0, onTrack: 0, needsPlan: 0, notStarted: 0 };
     for (const id of essential) {
         const target = StudentPlanner.requirementTargets[id];
-        const progress = totals.requirements[id];
-        const achieved = progress.earned + progress.planned;
+        const byStatus = { completed: 0, current: 0, planned: 0 };
+        for (const course of Object.values(state.classes)) {
+            if (course.requirement === id && Object.hasOwn(byStatus, course.status)) {
+                byStatus[course.status] += Number(course.credits) || 0;
+            }
+        }
+        const achieved = byStatus.completed + byStatus.current + byStatus.planned;
+        const remaining = Math.max(0, target - achieved);
+        const status = byStatus.completed >= target
+            ? "Likely met"
+            : achieved >= target
+                ? "On track"
+                : achieved > 0
+                    ? "Needs more"
+                    : "Not started";
+        if (status === "Likely met") summaryCounts.met += 1;
+        else if (status === "On track") summaryCounts.onTrack += 1;
+        else if (status === "Not started") summaryCounts.notStarted += 1;
+        else summaryCounts.needsPlan += 1;
+
         const row = document.createElement("div");
         row.className = "requirement-progress-row";
         const label = document.createElement("span");
         label.textContent = StudentPlanner.requirementLabels[id];
         const amount = document.createElement("small");
-        amount.textContent = `${achieved.toFixed(1)} / ${target} est. credits`;
+        amount.textContent = `${byStatus.completed.toFixed(1)} completed · ${byStatus.current.toFixed(1)} current · ${byStatus.planned.toFixed(1)} planned / ${target} est.`;
         const meter = document.createElement("progress");
         meter.max = target;
         meter.value = Math.min(achieved, target);
@@ -436,16 +484,87 @@ function renderRequirementProgress() {
         const info = document.createElement("div");
         info.className = "requirement-progress-info";
         info.append(label, amount);
-        row.append(info, meter);
+        const statusLabel = document.createElement("span");
+        statusLabel.className = `requirement-status requirement-status-${status.toLocaleLowerCase().replace(/\s+/g, "-")}`;
+        statusLabel.textContent = status === "Likely met"
+            ? "Likely met"
+            : status === "On track"
+                ? "On track · current/planned"
+                : status === "Not started"
+                    ? "Add a course"
+                    : `${remaining.toFixed(1)} more est. credits`;
+        row.append(info, meter, statusLabel);
         requirementProgress.append(row);
     }
+    const summary = document.createElement("p");
+    summary.className = "requirement-summary-copy";
+    summary.textContent = `${summaryCounts.met} likely met · ${summaryCounts.onTrack} on track with current/planned classes · ${summaryCounts.needsPlan + summaryCounts.notStarted} need more planning.`;
+    requirementSummary.append(summary);
+    const caveat = document.createElement("p");
+    caveat.className = "requirement-estimate-note";
+    caveat.textContent = "Estimates use default 5-credit course values and approximate course categories. Check exact credits and requirements in your student record and with your counselor.";
+    requirementSummary.append(caveat);
+}
+
+function matchedPrerequisiteClasses(course) {
+    const prerequisite = normalizedCourseText(course.prerequisite);
+    const earlierClasses = planCourses
+        .map((row) => ({ row, course: rowCourse(row) }))
+        .filter(({ row, course: prior }) =>
+            prior && Number(row.grade) < currentGrade && ["completed", "current"].includes(row.status)
+        );
+    const references = [...prerequisite.matchAll(/\b(\d+)(?:st|nd|rd|th)\s*grade\b/g)];
+    if (references.length) {
+        const matches = [];
+        for (let index = 0; index < references.length; index += 1) {
+            const reference = references[index];
+            const end = references[index + 1]?.index ?? prerequisite.length;
+            const requiredSubjects = subjectIdsInPrerequisite(
+                prerequisite.slice(reference.index, end).split(";")[0]
+            );
+            for (const subjectId of requiredSubjects) {
+                const match = earlierClasses.find(({ row, course: prior }) =>
+                    row.grade === Number(reference[1]) && prior.subjectId === subjectId
+                );
+                if (match) matches.push(`Grade ${match.row.grade} ${match.course.title}`);
+            }
+        }
+        return [...new Set(matches)];
+    }
+    return earlierClasses
+        .filter(({ course: prior }) => {
+            const title = normalizedCourseText(prior.title);
+            return title.length > 5 && prerequisite.includes(title);
+        })
+        .map(({ row, course: prior }) => `Grade ${row.grade} ${prior.title}`);
+}
+
+function possibleNextCourses(course) {
+    const subjectPattern = {
+        english: /\benglish\b|\blanguage arts\b/,
+        "social-studies": /\bhistory\b|\bsocial studies\b/,
+        mathematics: /\bmath\b|\balgebra\b|\bgeometry\b/,
+        science: /\bscience\b|\bbiology\b|\bchemistry\b|\bphysics\b/,
+        "world-languages": /\bworld language\b|\bspanish\b|\bfrench\b|\bitalian\b|\bchinese\b/,
+        art: /\bart\b|\bstudio\b/
+    }[course.subjectId];
+    if (!subjectPattern) return [];
+    const gradePattern = new RegExp(`\\b${currentGrade}(?:st|nd|rd|th)\\s*grade\\b`);
+    return catalogCourses.filter((candidate) =>
+        candidate.subjectId === course.subjectId &&
+        candidate.id !== course.id &&
+        candidate.prerequisite &&
+        gradePattern.test(candidate.prerequisite.toLocaleLowerCase()) &&
+        subjectPattern.test(candidate.prerequisite) &&
+        (candidate.grades || "").split(",").some((grade) => Number(grade.trim()) > currentGrade)
+    ).slice(0, 2);
 }
 
 function renderRecommendations() {
     suggestedCourseList.replaceChildren();
     const result = recommendations();
     recommendationCopy.textContent = result.personalized
-        ? "These catalog options match prerequisites in the classes you entered."
+        ? "Each suggestion is tied to a prerequisite listed in the catalog and a class you entered."
         : "Add completed/current courses above to unlock suggestions based on your own prerequisites. These common starting points are just examples.";
     if (!result.courses.length) {
         const message = document.createElement("p");
@@ -463,15 +582,27 @@ function renderRecommendations() {
         const title = document.createElement("h4");
         title.textContent = course.title;
         const note = document.createElement("p");
-        note.textContent = reason;
+        const matchedClasses = matchedPrerequisiteClasses(course);
+        note.textContent = matchedClasses.length
+            ? `Why it fits: your ${matchedClasses.join(" and ")} matches the listed prerequisite.`
+            : `Why it’s here: ${reason} for Grade ${currentGrade}.`;
         const details = document.createElement("details");
         const summary = document.createElement("summary");
-        summary.textContent = "Why this course?";
+        summary.textContent = "Prerequisite and possible next steps";
         const prerequisite = document.createElement("p");
         prerequisite.textContent = course.prerequisite
-            ? `Catalog prerequisite: ${course.prerequisite}`
+            ? `Catalog lists this prerequisite: ${course.prerequisite}.`
             : "No prerequisite is listed in the catalog.";
         details.append(summary, prerequisite);
+        const nextCourses = possibleNextCourses(course);
+        const nextStep = document.createElement("p");
+        nextStep.textContent = nextCourses.length
+            ? `May lead toward: ${nextCourses.map((nextCourse) => nextCourse.title).join("; ")}.`
+            : "The catalog does not list a direct next course. Explore the subject page for related options.";
+        details.append(nextStep);
+        const guidance = document.createElement("p");
+        guidance.className = "suggested-course-guidance";
+        guidance.textContent = "Recommendations are planning hints, not placement approval. Confirm course choices with your counselor.";
         const add = document.createElement("button");
         add.type = "button";
         add.className = "button button-outline";
@@ -487,7 +618,7 @@ function renderRecommendations() {
             renderPlan();
             setDirty();
         });
-        card.append(subject, title, note, details, add);
+        card.append(subject, title, note, details, guidance, add);
         suggestedCourseList.append(card);
     }
 }
@@ -504,6 +635,7 @@ function setDirty(message = "Unsaved changes.") {
     }
     renderRequirementProgress();
     renderRecommendations();
+    updatePlanningGuide();
 }
 
 function renderPlan() {
@@ -541,7 +673,7 @@ function renderPlan() {
         const regularCourses = coursesForYear.filter((course) => !course.extraSlot);
         const extraSlots = coursesForYear.filter((course) => course.extraSlot);
         const slotsForYear = [...regularCourses];
-        const initialSlotCount = Math.max(INITIAL_SLOTS_PER_GRADE, regularCourses.length);
+        const initialSlotCount = Math.max(grade === currentGrade ? INITIAL_SLOTS_PER_GRADE : 1, regularCourses.length);
         const isEditingHistory = history && historyEditGrades.has(grade);
         while ((!history || isEditingHistory) && slotsForYear.length < initialSlotCount) {
             slotsForYear.push(createCourseRow({ grade, source: "planned" }));
@@ -590,10 +722,34 @@ function renderPlan() {
             gradeCell.append(gradeSelect);
 
             const sourceCell = document.createElement("td");
-            const source = document.createElement("span");
-            source.className = "sheet-source";
-            source.textContent = isEmptySlot ? "Open slot" : course.source === "transcript" ? "Transcript match" : "Planned";
-            sourceCell.append(source);
+            const statusSelect = document.createElement("select");
+            statusSelect.className = "plan-status-select";
+            statusSelect.setAttribute("aria-label", `Status for ${catalogCourse?.title || course.customTitle || `Grade ${grade} course slot`}`);
+            statusSelect.disabled = locked || isEmptySlot;
+            for (const [value, label] of [
+                ["completed", "Completed"],
+                ["current", "Taking now"],
+                ["planned", "Plan to take"]
+            ]) {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = label;
+                statusSelect.append(option);
+            }
+            statusSelect.value = course.status;
+            statusSelect.addEventListener("change", () => {
+                course.status = statusSelect.value;
+                if (!planCourses.includes(course) && (course.courseId || course.customTitle)) planCourses.push(course);
+                renderPlan();
+                setDirty();
+            });
+            sourceCell.append(statusSelect);
+            if (course.source === "transcript") {
+                const source = document.createElement("small");
+                source.className = "sheet-source";
+                source.textContent = "Transcript";
+                sourceCell.append(source);
+            }
 
             const actionCell = document.createElement("td");
             if (isStoredSlot) {
@@ -633,6 +789,7 @@ function renderPlan() {
     }
     renderRequirementProgress();
     renderRecommendations();
+    updatePlanningGuide();
 }
 
 function addQuickClass(event) {
@@ -664,7 +821,41 @@ function addQuickClass(event) {
     populateCourseOptions(quickSubjectSelect, quickCourseSelect);
     quickCourseSelect.value = course.id;
     quickGradeSelect.value = String(currentGrade);
-    quickStatusSelect.value = "completed";
+    quickStatusSelect.value = "current";
+}
+
+function updatePlanningGuide() {
+    const enteredCourses = planCourses.filter((course) => course.courseId || course.customTitle);
+    const knownCourses = enteredCourses.filter((course) => ["completed", "current"].includes(course.status));
+    const plannedCourses = enteredCourses.filter((course) => course.status === "planned");
+    const hasSuggestions = suggestedCourseList.querySelector(".suggested-course-card") !== null;
+    const states = {
+        grade: true,
+        classes: knownCourses.length > 0,
+        recommendations: hasSuggestions,
+        schedule: plannedCourses.length > 0
+    };
+    for (const [step, complete] of Object.entries(states)) {
+        const element = document.querySelector(`[data-planning-step="${step}"]`);
+        element?.classList.toggle("is-complete", complete);
+        element?.setAttribute("aria-label", `${element?.textContent.trim() || step}${complete ? ", complete" : ""}`);
+    }
+
+    if (knownCourses.length === 0) {
+        continuePlanningButton.href = "#quick-class-form";
+        continuePlanningButton.textContent = enteredCourses.length
+            ? "Continue: add a completed/current class"
+            : "Continue: add a class";
+    } else if (hasSuggestions) {
+        continuePlanningButton.href = "#suggested-courses-title";
+        continuePlanningButton.textContent = "Continue: review next courses";
+    } else {
+        continuePlanningButton.href = "#sheet-title";
+        continuePlanningButton.textContent = "Continue: shape your schedule";
+    }
+
+    const emptyState = document.querySelector("#planner-empty-state");
+    if (emptyState) emptyState.hidden = enteredCourses.length > 0;
 }
 
 function renderTranscriptMatches() {
@@ -788,12 +979,6 @@ async function loadPlan() {
 }
 
 function showSignedInState(user) {
-    if (!signedInUser) {
-        const draft = localStorage.getItem(StudentPlanner.STORAGE_KEY);
-        if (draft && !localStorage.getItem(ACCOUNT_BACKUP_KEY)) {
-            localStorage.setItem(ACCOUNT_BACKUP_KEY, draft);
-        }
-    }
     signedInUser = user;
     accountAccess.hidden = true;
     signOutButton.hidden = false;
@@ -804,11 +989,15 @@ function showSignedInState(user) {
 }
 
 function showSignedOutState() {
+    let restoreError = "";
     signedInUser = null;
-    plannerApp.hidden = true;
+    accountAccess.hidden = false;
+    accountAccess.open = false;
+    signOutButton.hidden = true;
+    deletePlanButton.hidden = true;
+    planStorageLabel.textContent = "Private draft on this device";
+    document.querySelector("#signed-in-email").textContent = "No account needed to explore and edit this plan.";
     historyEditGrades.clear();
-    authPanel.hidden = false;
-    planCourses = [];
     transcriptPath = null;
     pendingTranscriptFile = null;
     transcriptMatches = [];
@@ -816,8 +1005,16 @@ function showSignedOutState() {
     transcriptFileInput.value = "";
     transcriptStorageConsent.checked = false;
     transcriptReview.hidden = true;
+    try {
+        const draft = StudentPlanner.schedulePlan();
+        currentGrade = draft.currentGrade;
+        planCourses = draft.courses.map((course) => createCourseRow(course));
+    } catch (error) {
+        restoreError = `Could not load the device draft: ${error.message}`;
+    }
     currentGradeSelect.value = String(currentGrade);
     quickGradeSelect.value = String(currentGrade);
+    quickStatusSelect.value = "current";
     renderPlan();
     setStatus(planStatus, restoreError || "Draft saved on this device. Sign in only if you want to sync it across devices.", Boolean(restoreError));
 }
@@ -984,13 +1181,16 @@ async function savePlan() {
         const { error } = await supabaseClient.from("student_plans").upsert({
             user_id: signedInUser.id,
             current_grade: currentGrade,
-            courses: planCourses.map(({ id, grade, courseId, customTitle, source, extraSlot }) => ({
+            courses: planCourses.map(({ id, grade, courseId, customTitle, source, extraSlot, status, credits, requirement }) => ({
                 id,
                 grade,
                 courseId: courseId || null,
                 customTitle: customTitle || null,
                 source,
-                extraSlot
+                extraSlot,
+                status,
+                credits,
+                requirement
             })),
             transcript_path: uploadedPath || previousPath,
             updated_at: new Date().toISOString()
@@ -1079,7 +1279,7 @@ async function deletePlan() {
         currentGradeSelect.value = "9";
         quickGradeSelect.value = "9";
         StudentPlanner.saveSchedulePlan(currentGrade, planCourses);
-        localStorage.removeItem(ACCOUNT_BACKUP_KEY);
+        localStorage.removeItem("pascack-planner-device-draft-v1");
         renderPlan();
         setStatus(planStatus, "Your saved plan and transcript PDF were deleted.");
     } catch (error) {
@@ -1092,13 +1292,14 @@ async function deletePlan() {
 function initialize() {
     populateCourseOptions(quickSubjectSelect, quickCourseSelect);
     quickGradeSelect.value = String(currentGrade);
-    quickStatusSelect.value = "completed";
+    quickStatusSelect.value = "current";
     try {
         const draft = StudentPlanner.schedulePlan();
         currentGrade = draft.currentGrade;
         planCourses = draft.courses.map((course) => createCourseRow(course));
         currentGradeSelect.value = String(currentGrade);
         quickGradeSelect.value = String(currentGrade);
+        quickStatusSelect.value = "current";
         setStatus(planStatus, "Draft saved on this device. Sign in only if you want to sync it across devices.");
     } catch (error) {
         setStatus(planStatus, `Could not load the device draft: ${error.message}`, true);
@@ -1112,10 +1313,21 @@ function initialize() {
     signUpButton.addEventListener("click", () => handleAuth("signup"));
     googleSignInButton.addEventListener("click", handleGoogleSignIn);
     quickSubjectSelect.addEventListener("change", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
+    quickCourseSearch.addEventListener("input", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
+    quickCourseSelect.addEventListener("change", () => {
+        quickClassForm.querySelector('button[type="submit"]').disabled = !quickCourseSelect.value;
+    });
+    quickGradeSelect.addEventListener("change", () => {
+        const selectedGrade = Number(quickGradeSelect.value);
+        quickStatusSelect.value = selectedGrade < currentGrade
+            ? "completed"
+            : selectedGrade === currentGrade ? "current" : "planned";
+    });
     quickClassForm.addEventListener("submit", addQuickClass);
     currentGradeSelect.addEventListener("change", () => {
         currentGrade = Number(currentGradeSelect.value);
         quickGradeSelect.value = String(currentGrade);
+        quickStatusSelect.value = "current";
         renderPlan();
         setDirty();
     });
