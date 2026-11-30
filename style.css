@@ -882,6 +882,28 @@ a {
     background: #fff;
 }
 
+.roadmap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 1rem;
+    margin-top: 1.25rem;
+    color: var(--muted);
+    font-size: 0.78rem;
+}
+
+.roadmap-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.legend-swatch {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 2px;
+}
+
 .roadmap-table {
     width: 100%;
     min-width: 800px;
@@ -956,6 +978,105 @@ a {
 
 .roadmap-note strong {
     color: var(--navy);
+}
+
+.subject-english {
+    --subject-accent: #c84a4a;
+    --subject-soft: #fdf1f1;
+}
+
+.subject-mathematics {
+    --subject-accent: #3478bd;
+    --subject-soft: #edf4fb;
+}
+
+.subject-science {
+    --subject-accent: #3f8b69;
+    --subject-soft: #edf7f2;
+}
+
+.subject-social-studies {
+    --subject-accent: #d3a029;
+    --subject-soft: #fff8df;
+}
+
+.subject-world-languages {
+    --subject-accent: #7a5aa6;
+    --subject-soft: #f4eff9;
+}
+
+.subject-art,
+.subject-music {
+    --subject-accent: #cc762b;
+    --subject-soft: #fff3e8;
+}
+
+.subject-health-physical-education {
+    --subject-accent: #3c8a96;
+    --subject-soft: #edf7f8;
+}
+
+.subject-technology-education,
+.subject-business-education,
+.subject-family-consumer-sciences,
+.subject-other-programs,
+.subject-special-education {
+    --subject-accent: #6d7f90;
+    --subject-soft: #f1f4f6;
+}
+
+.legend-swatch {
+    background: var(--subject-accent);
+}
+
+.roadmap-table tbody tr[class^="roadmap-subject-"] th,
+.roadmap-table tbody tr[class^="roadmap-subject-"] td {
+    border-left: 4px solid transparent;
+}
+
+.roadmap-subject-english {
+    --subject-accent: #c84a4a;
+    --subject-soft: #fdf1f1;
+}
+
+.roadmap-subject-mathematics {
+    --subject-accent: #3478bd;
+    --subject-soft: #edf4fb;
+}
+
+.roadmap-subject-science {
+    --subject-accent: #3f8b69;
+    --subject-soft: #edf7f2;
+}
+
+.roadmap-subject-social-studies {
+    --subject-accent: #d3a029;
+    --subject-soft: #fff8df;
+}
+
+.roadmap-subject-world-languages {
+    --subject-accent: #7a5aa6;
+    --subject-soft: #f4eff9;
+}
+
+.roadmap-subject-art {
+    --subject-accent: #cc762b;
+    --subject-soft: #fff3e8;
+}
+
+.roadmap-subject-health-physical-education {
+    --subject-accent: #3c8a96;
+    --subject-soft: #edf7f8;
+}
+
+.roadmap-table tbody tr[class^="roadmap-subject-"] td {
+    background: var(--subject-soft);
+    box-shadow: inset 0 3px 0 var(--subject-accent);
+}
+
+.roadmap-table tbody tr[class^="roadmap-subject-"] th {
+    border-left: 4px solid var(--subject-accent);
+    background: #f5f4f0;
 }
 
 .next-steps {
@@ -3358,21 +3479,24 @@ a {
     padding: 1rem;
     border: 1px solid #e1ded7;
     border-left: 3px solid #aeb8bf;
+    border-top: 4px solid var(--subject-accent, #aeb8bf);
     background: #fff;
     scroll-margin: 1rem;
 }
 
 .grade-course-card.is-planned {
     border-left-color: #34775d;
-    background: #f5faf6;
+    background: var(--subject-soft, #f5faf6);
 }
 
 .grade-course-card.is-current {
     border-left-color: #b2782d;
+    background: var(--subject-soft, #fff9ee);
 }
 
 .grade-course-card.is-completed {
     border-left-color: #466f90;
+    background: var(--subject-soft, #f2f6f9);
 }
 
 .grade-course-card h4 {
@@ -3457,8 +3581,8 @@ a {
     justify-content: space-between;
     gap: 0.7rem;
     padding: 0.7rem 0.8rem;
-    border-left: 3px solid #aeb8bf;
-    background: #f3f5f6;
+    border-left: 4px solid var(--subject-accent, #aeb8bf);
+    background: var(--subject-soft, #f3f5f6);
 }
 
 .current-grade-course > span {
@@ -3474,18 +3598,18 @@ a {
 }
 
 .current-grade-course.status-planned {
-    border-left-color: #34775d;
-    background: #f2f8f4;
+    border-left-color: var(--subject-accent, #34775d);
+    background: var(--subject-soft, #f2f8f4);
 }
 
 .current-grade-course.status-current {
-    border-left-color: #b2782d;
-    background: #fff9ee;
+    border-left-color: var(--subject-accent, #b2782d);
+    background: var(--subject-soft, #fff9ee);
 }
 
 .current-grade-course.status-completed {
-    border-left-color: #466f90;
-    background: #f2f6f9;
+    border-left-color: var(--subject-accent, #466f90);
+    background: var(--subject-soft, #f2f6f9);
 }
 
 .current-grade-course strong {
@@ -3560,7 +3684,8 @@ a {
     gap: 0.2rem;
     padding: 0.65rem;
     border: 1px solid #e1ded7;
-    background: #fff;
+    border-left: 4px solid var(--subject-accent, #9aa8b2);
+    background: var(--subject-soft, #fff);
 }
 
 .transcript-year li > strong {

@@ -188,6 +188,10 @@ function courseNodeId(course, program, grade) {
     return `pathway-${program.id}-${grade}-${normalizedText(course.title).replaceAll(" ", "-")}`;
 }
 
+function subjectColorClass(subjectId) {
+    return `subject-${subjectId}`;
+}
+
 function showNextGrade(course, program, currentGrade) {
     const nextGrade = StudentPlanner.grades.find((grade) =>
         Number(grade) > Number(currentGrade) && offeredInGrade(course, grade)
@@ -241,7 +245,7 @@ function createCourseCard(course, program, grade, { compact = false } = {}) {
     const record = roadmapState.classes[key];
     const mapped = isInMap(key, grade, program.id);
     const card = document.createElement("article");
-    card.className = `grade-course-card${compact ? " grade-course-card-recommended" : ""}`;
+    card.className = `grade-course-card ${subjectColorClass(program.id)}${compact ? " grade-course-card-recommended" : ""}`;
     if (record?.status === "completed") card.classList.add("is-completed");
     else if (record?.status === "current") card.classList.add("is-current");
     else if (record?.status === "planned" || mapped) card.classList.add("is-planned");
@@ -337,7 +341,7 @@ function renderCurrentGrade(grade) {
     emptyGradeMessage.textContent = "Your plan is ready when you are. Add a suggested class or explore a subject below.";
     for (const course of courses) {
         const item = document.createElement("div");
-        item.className = `current-grade-course status-${course.status}`;
+        item.className = `current-grade-course status-${course.status} ${subjectColorClass(course.subjectId)}`;
         const details = document.createElement("span");
         const name = document.createElement("strong");
         name.textContent = course.title;
@@ -399,6 +403,7 @@ function renderTranscript() {
         }
         for (const course of courses) {
             const item = document.createElement("li");
+            item.className = subjectColorClass(course.subjectId);
             const title = document.createElement("strong");
             title.textContent = course.title;
             const meta = document.createElement("small");
