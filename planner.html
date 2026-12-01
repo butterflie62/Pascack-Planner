@@ -275,7 +275,7 @@
                     <div>
                         <p class="eyebrow eyebrow-dark">Bring in completed courses</p>
                         <h3 id="transcript-title">Upload a PDF transcript</h3>
-                        <p class="planner-copy">Optional shortcut. Course names are matched in your browser and must be reviewed before import. The PDF is uploaded privately only when you sign in, give permission, and save.</p>
+                        <p class="planner-copy">Course names and grade levels are matched in your browser. Review every match before importing. Imported courses save automatically and reappear in your four-year spreadsheet when you sign in. The original PDF is uploaded privately only after you confirm permission and click Save plan.</p>
                     </div>
                     <div class="transcript-upload">
                         <label class="planner-field" for="transcript-file">
@@ -288,10 +288,12 @@
                         <input id="transcript-storage-consent" type="checkbox">
                         <span>I have permission to upload this transcript, and I understand the original PDF will be stored in this Supabase project.</span>
                     </label>
+                    <button class="button button-outline" id="download-saved-transcript-button" type="button" hidden>Download saved transcript</button>
+                    <p class="planner-status" id="saved-transcript-status" role="status" aria-live="polite"></p>
                     <p class="planner-status" id="transcript-status" role="status" aria-live="polite"></p>
                     <div id="transcript-review" class="transcript-review" hidden>
                         <h4>Review detected courses</h4>
-                        <p class="planner-copy">PDF layouts vary, so confirm every course and grade before importing.</p>
+                        <p class="planner-copy">Grades are autofilled from transcript labels when available. Any estimated grade is marked; you can adjust it in your plan after importing. Unmatched courses are kept as editable custom titles.</p>
                         <div id="transcript-matches" class="transcript-matches"></div>
                         <button class="button button-navy" type="button" id="import-matches-button">Add matches to my plan</button>
                     </div>
@@ -308,8 +310,9 @@
                             <button class="button button-navy" id="save-plan-button" type="button">Save plan</button>
                         </div>
                     </div>
-                    <p class="planner-copy">Add courses to the grade where you expect to take them. You can move them, add more slots, or use a custom course if it’s missing from the catalog.</p>
-                    <p class="planner-copy">This draft is not a placement or graduation audit. Check course prerequisites and availability with your counselor.</p>
+                    <p class="planner-copy">Review transcript courses and add planned courses for your current grade and future years. Changes save automatically. Click Save plan to upload a transcript PDF you have approved for storage.</p>
+                    <p class="planner-copy">When adding a course, search by title or subject and filter by subject, course type, or grade availability. Use the custom course option for a class that does not appear in the catalog.</p>
+                    <p class="planner-copy">This is a draft, not a placement or graduation audit. Check course prerequisites and availability with your counselor.</p>
                     <p class="planner-status" id="plan-status" role="status" aria-live="polite"></p>
                     <div class="year-plan-table-wrap" role="region" aria-label="Editable four-year course spreadsheet" tabindex="0">
                         <table class="year-plan-table">
