@@ -7,6 +7,7 @@
     <title>Subject Courses | Pascack Planner</title>
     <link href="./style.css" rel="stylesheet">
     <script src="./program-data.js" defer></script>
+    <script src="./student-data.js" defer></script>
     <script src="./program.js" defer></script>
 </head>
 <body class="program-page">
@@ -16,8 +17,11 @@
             <span>Pascack <strong>Planner</strong></span>
         </a>
         <nav class="site-nav" aria-label="Main navigation">
-            <a href="./program-of-studies.html#program-of-studies">All Subjects</a>
-            <a href="./road-map.html#road-map">Road Map</a>
+            <a href="./planner.html">Build Schedule</a>
+            <a href="./interests.html">Explore Interests</a>
+            <a href="./programs.html" aria-current="page">Program of Studies</a>
+            <a href="./roadmap.html">My Pathway</a>
+            <a href="./profile.html">Student Record</a>
             <a class="nav-signin" href="./planner.html#auth-panel">Sign in / Sign up</a>
         </nav>
     </header>
@@ -38,6 +42,7 @@
                     <p class="eyebrow eyebrow-dark">Start with the plan</p>
                     <h2 id="planning-title">What should I take?</h2>
                     <p class="program-requirement" id="program-requirement"></p>
+                    <a class="text-link" href="./planner.html">Build my schedule <span aria-hidden="true">→</span></a>
                 </div>
                 <div>
                     <h3>A simple way to plan</h3>
@@ -54,13 +59,36 @@
                         <h2 id="course-list-title">Courses in this subject</h2>
                         <p class="course-count" id="course-count" aria-live="polite"></p>
                     </div>
-                    <label class="course-search">
-                        <span>Search courses</span>
-                        <input id="course-search" type="search" placeholder="Try “honors”, “biology”..." autocomplete="off">
-                    </label>
+                    <div class="subject-course-filters">
+                        <label class="course-search">
+                            <span>Search courses or prerequisites</span>
+                            <input id="course-search" type="search" placeholder="Try “honors”, “biology”..." autocomplete="off">
+                        </label>
+                        <label class="planner-field">
+                            <span>Grade</span>
+                            <select id="course-grade-filter">
+                                <option value="">All grades</option>
+                                <option value="9">Grade 9</option>
+                                <option value="10">Grade 10</option>
+                                <option value="11">Grade 11</option>
+                                <option value="12">Grade 12</option>
+                            </select>
+                        </label>
+                        <label class="planner-field">
+                            <span>Level</span>
+                            <select id="course-level-filter">
+                                <option value="">All levels</option>
+                                <option value="honors">Honors</option>
+                                <option value="ap">AP</option>
+                                <option value="standard">Standard / other</option>
+                            </select>
+                        </label>
+                        <button class="catalog-reset" id="course-filter-reset" type="button">Clear filters</button>
+                    </div>
                 </div>
                 <div class="course-grid" id="course-grid"></div>
-                <p class="no-courses" id="no-courses" hidden>No courses match that search. Try another word.</p>
+                <p class="planner-status" id="course-add-status" role="status" aria-live="polite"></p>
+                <p class="no-courses" id="no-courses" hidden>No courses match those filters. Try another search, grade, or level.</p>
                 <div class="special-program-message" id="special-program-message" hidden></div>
             </section>
 
