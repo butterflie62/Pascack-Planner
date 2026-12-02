@@ -25,18 +25,108 @@
         financialLiteracy: 2.5,
         electives: 12.5
     };
+    const pathwayFoci = ["undecided", "stem", "arts", "humanities", "business"];
+    const rigorGoals = ["balanced", "explore-advanced", "prioritize-advanced"];
+    const interestProfiles = {
+        make: {
+            label: "making and creating",
+            subjects: ["art", "music", "english", "technology-education"],
+            keywords: /art|design|creative|photograph|ceramic|sculpt|music|theater|writing|journal|video|graphic|fashion/i
+        },
+        solve: {
+            label: "solving problems",
+            subjects: ["mathematics", "science", "technology-education"],
+            keywords: /computer|math|calculus|statistics|science|engineering|robot|design|physics|chemistry|biology/i
+        },
+        people: {
+            label: "understanding people",
+            subjects: ["social-studies", "english", "world-languages"],
+            keywords: /history|psychology|sociology|community|culture|government|language|literature|policy/i
+        },
+        communicate: {
+            label: "communicating and storytelling",
+            subjects: ["english", "world-languages", "social-studies"],
+            keywords: /english|language|writing|journal|public speaking|theater|literature|culture|communication/i
+        },
+        business: {
+            label: "business and careers",
+            subjects: ["business-education", "other-programs"],
+            keywords: /business|entrepreneur|marketing|account|management|career|teacher|internship/i
+        },
+        "hands-on": {
+            label: "hands-on skills",
+            subjects: ["family-consumer-sciences", "technology-education", "art"],
+            keywords: /culinary|food|clothing|fashion|interior|design|architecture|robot|video|ceramic|sculpt/i
+        },
+        perform: {
+            label: "performing and participating",
+            subjects: ["music", "english", "health-physical-education"],
+            keywords: /choir|band|guitar|theater|dance|physical|health|performance|acting|music/i
+        },
+        explore: {
+            label: "exploring the world",
+            subjects: ["science", "world-languages", "social-studies"],
+            keywords: /science|environment|astronomy|world|language|culture|history|community|geography/i
+        }
+    };
 
     function createState() {
         return {
-            profile: { graduationYear: "", currentGrade: "9", math8Course: "", math8Grade: "" },
+            profile: {
+                graduationYear: "",
+                currentGrade: "9",
+                math8Course: "",
+                math8Grade: "",
+                pathwayFocus: "undecided",
+                rigorGoal: "balanced"
+            },
             classes: {},
             maps: {},
-            schedule: {}
+            schedule: {},
+            planOptions: [],
+            activePlanId: null
         };
     }
 
     function isRecord(value) {
         return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
+
+    function validatePlanOptions(options, activePlanId) {
+        if (!Array.isArray(options)) throw new Error("Saved plan options have an unexpected format.");
+        const ids = new Set();
+        for (const option of options) {
+            if (!isRecord(option) || typeof option.id !== "string" || !option.id ||
+                ids.has(option.id) || typeof option.name !== "string" || !option.name.trim() ||
+                option.name.length > 40 || !grades.includes(String(option.currentGrade)) ||
+                !Array.isArray(option.courses) ||
+                !pathwayFoci.includes(option.pathwayFocus) || !rigorGoals.includes(option.rigorGoal)) {
+                throw new Error("A saved plan option has an unexpected format.");
+            }
+            ids.add(option.id);
+            for (const course of option.courses) {
+                if (!isRecord(course) || !grades.includes(String(course.grade)) ||
+                    !["planned", "current", "completed"].includes(course.status) ||
+                    (course.courseId !== null && typeof course.courseId !== "string") ||
+                    (course.customTitle !== null && typeof course.customTitle !== "string") ||
+                    !Number.isFinite(Number(course.credits))) {
+                    throw new Error(`Plan option "${option.name}" contains an invalid course.`);
+                }
+            }
+        }
+        if (activePlanId !== null && (!ids.has(activePlanId) || typeof activePlanId !== "string")) {
+            throw new Error("The selected plan option does not exist.");
+        }
+    }
+
+    function selectedInterestPreferences() {
+        const saved = localStorage.getItem("pascack-planner-interests-v1");
+        if (!saved) return [];
+        const selected = JSON.parse(saved);
+        if (!Array.isArray(selected) || selected.some((interest) => !Object.hasOwn(interestProfiles, interest))) {
+            throw new Error("Saved interests have an unexpected format. Update them on Explore Interests.");
+        }
+        return selected.map((id) => ({ id, ...interestProfiles[id] }));
     }
 
     function validateState(parsed) {
@@ -87,6 +177,13 @@
                 throw new Error(`The saved ${field} value is invalid.`);
             }
         }
+        if (profile.pathwayFocus !== undefined && !pathwayFoci.includes(profile.pathwayFocus)) {
+            throw new Error("The saved pathway focus is invalid.");
+        }
+        if (profile.rigorGoal !== undefined && !rigorGoals.includes(profile.rigorGoal)) {
+            throw new Error("The saved course challenge goal is invalid.");
+        }
+        validatePlanOptions(parsed.planOptions || [], parsed.activePlanId ?? null);
     }
 
     function load() {
@@ -98,7 +195,9 @@
             profile: { ...createState().profile, ...parsed.profile },
             classes: parsed.classes,
             maps: parsed.maps,
-            schedule: parsed.schedule
+            schedule: parsed.schedule,
+            planOptions: parsed.planOptions || [],
+            activePlanId: parsed.activePlanId ?? null
         };
     }
 
@@ -147,6 +246,10 @@
         const state = load();
         return {
             currentGrade: Number(state.profile.currentGrade || "9"),
+            pathwayFocus: state.profile.pathwayFocus || "undecided",
+            rigorGoal: state.profile.rigorGoal || "balanced",
+            planOptions: state.planOptions,
+            activePlanId: state.activePlanId,
             courses: Object.entries(state.classes).map(([key, course]) => ({
                 id: key,
                 key,
@@ -164,11 +267,32 @@
         };
     }
 
-    function saveSchedulePlan(currentGrade, courses) {
+    function serializePlanCourses(courses) {
+        return courses.filter((row) => row.courseId || row.customTitle).map((row) => ({
+            id: row.id,
+            grade: Number(row.grade),
+            courseId: row.courseId || null,
+            customTitle: row.customTitle || null,
+            source: row.source,
+            extraSlot: row.extraSlot === true,
+            status: row.status,
+            credits: Number.isFinite(Number(row.credits)) ? Number(row.credits) : 5,
+            requirement: row.requirement || ""
+        }));
+    }
+
+    function saveSchedulePlan(currentGrade, courses, settings = {}) {
         if (!grades.includes(String(currentGrade)) || !Array.isArray(courses)) {
             throw new Error("The schedule plan has an invalid grade or course list.");
         }
         const state = load();
+        const pathwayFocus = settings.pathwayFocus ?? state.profile.pathwayFocus ?? "undecided";
+        const rigorGoal = settings.rigorGoal ?? state.profile.rigorGoal ?? "balanced";
+        const activePlanId = Object.hasOwn(settings, "activePlanId") ? settings.activePlanId : state.activePlanId;
+        if (!pathwayFoci.includes(pathwayFocus) || !rigorGoals.includes(rigorGoal)) {
+            throw new Error("The plan focus or course challenge goal is invalid.");
+        }
+        validatePlanOptions(state.planOptions, activePlanId);
         const nextClasses = {};
         const nextMaps = {};
         const programs = window.PASCACK_PROGRAMS || [];
@@ -210,8 +334,11 @@
         }
 
         state.profile.currentGrade = String(currentGrade);
+        state.profile.pathwayFocus = pathwayFocus;
+        state.profile.rigorGoal = rigorGoal;
         state.classes = nextClasses;
         state.maps = nextMaps;
+        state.activePlanId = activePlanId;
         for (const [grade, schedule] of Object.entries(state.schedule)) {
             for (const [slot, key] of Object.entries(schedule)) {
                 if (!nextClasses[key]) delete schedule[slot];
@@ -220,6 +347,80 @@
         }
         save(state);
         return schedulePlan();
+    }
+
+    function createPlanOption(name, currentGrade, courses, settings = {}) {
+        const cleanName = String(name || "").trim();
+        if (!cleanName || cleanName.length > 40) {
+            throw new Error("Enter a plan name between 1 and 40 characters.");
+        }
+        const state = load();
+        if (state.planOptions.some((option) => option.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase())) {
+            throw new Error("A plan option with that name already exists.");
+        }
+        const option = {
+            id: globalThis.crypto && typeof globalThis.crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `plan-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            name: cleanName,
+            currentGrade: Number(currentGrade),
+            courses: serializePlanCourses(courses),
+            pathwayFocus: settings.pathwayFocus || state.profile.pathwayFocus || "undecided",
+            rigorGoal: settings.rigorGoal || state.profile.rigorGoal || "balanced",
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
+        state.planOptions.push(option);
+        state.activePlanId = option.id;
+        validatePlanOptions(state.planOptions, state.activePlanId);
+        save(state);
+        return option;
+    }
+
+    function planOption(id) {
+        const option = load().planOptions.find((item) => item.id === id);
+        if (!option) throw new Error("That plan option could not be found.");
+        return option;
+    }
+
+    function updatePlanOption(id, currentGrade, courses, settings = {}) {
+        const state = load();
+        const option = state.planOptions.find((item) => item.id === id);
+        if (!option) throw new Error("That plan option could not be found.");
+        if (!grades.includes(String(currentGrade)) || !Array.isArray(courses)) {
+            throw new Error("The schedule plan has an invalid grade or course list.");
+        }
+        option.currentGrade = Number(currentGrade);
+        option.courses = serializePlanCourses(courses);
+        option.pathwayFocus = settings.pathwayFocus || state.profile.pathwayFocus || "undecided";
+        option.rigorGoal = settings.rigorGoal || state.profile.rigorGoal || "balanced";
+        option.updatedAt = new Date().toISOString();
+        state.activePlanId = id;
+        state.profile.currentGrade = String(currentGrade);
+        state.profile.pathwayFocus = option.pathwayFocus;
+        state.profile.rigorGoal = option.rigorGoal;
+        validatePlanOptions(state.planOptions, state.activePlanId);
+        save(state);
+        return { planOptions: state.planOptions, activePlanId: state.activePlanId };
+    }
+
+    function deletePlanOption(id) {
+        const state = load();
+        const remaining = state.planOptions.filter((option) => option.id !== id);
+        if (remaining.length === state.planOptions.length) throw new Error("That plan option could not be found.");
+        state.planOptions = remaining;
+        if (state.activePlanId === id) state.activePlanId = null;
+        save(state);
+        return { planOptions: state.planOptions, activePlanId: state.activePlanId };
+    }
+
+    function restorePlanOptions(options, activePlanId) {
+        const state = load();
+        validatePlanOptions(options, activePlanId);
+        state.planOptions = options;
+        state.activePlanId = activePlanId;
+        save(state);
+        return { planOptions: state.planOptions, activePlanId: state.activePlanId };
     }
 
     function addScheduleCourse(subjectId, title, grade, status = "planned") {
@@ -276,6 +477,10 @@
         grades,
         requirementLabels,
         requirementTargets,
+        pathwayFoci,
+        rigorGoals,
+        interestProfiles,
+        selectedInterestPreferences,
         createState,
         load,
         save,
@@ -283,6 +488,11 @@
         requirementForCourse,
         schedulePlan,
         saveSchedulePlan,
+        createPlanOption,
+        planOption,
+        updatePlanOption,
+        deletePlanOption,
+        restorePlanOptions,
         addScheduleCourse,
         findCourse,
         creditTotals
