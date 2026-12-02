@@ -32,7 +32,9 @@ const COURSE_SLOT_SUGGESTED_SUBJECTS = {
     6: "world-languages"
 };
 
-const authPanel = document.querySelector("#auth-panel");
+const accountAccess = document.querySelector("#auth-panel");
+const authEmailInput = document.querySelector("#auth-email");
+const closeAuthDialogButton = document.querySelector("#close-auth-dialog");
 const authForm = document.querySelector("#auth-form");
 const authStatus = document.querySelector("#auth-status");
 const planStatus = document.querySelector("#plan-status");
@@ -50,6 +52,8 @@ const suggestedCourseList = document.querySelector("#suggested-course-list");
 const recommendationCopy = document.querySelector("#recommendation-copy");
 const continuePlanningButton = document.querySelector("#continue-planning");
 const transcriptFileInput = document.querySelector("#transcript-file");
+const scanTranscriptButton = document.querySelector("#scan-transcript-button");
+const importTranscriptButton = document.querySelector("#import-matches-button");
 const transcriptStatus = document.querySelector("#transcript-status");
 const savedTranscriptStatus = document.querySelector("#saved-transcript-status");
 const downloadSavedTranscriptButton = document.querySelector("#download-saved-transcript-button");
@@ -63,7 +67,6 @@ const savePlanButton = document.querySelector("#save-plan-button");
 const deletePlanButton = document.querySelector("#delete-plan-button");
 const signOutButton = document.querySelector("#sign-out-button");
 const planStorageLabel = document.querySelector("#plan-storage-label");
-const accountAccess = document.querySelector(".planner-account-access");
 const ACCOUNT_BACKUP_KEY = "pascack-planner-device-draft-v1";
 const coursePickerDialog = document.querySelector("#course-picker-dialog");
 const coursePickerSlotLabel = document.querySelector("#course-picker-slot-label");
@@ -118,6 +121,8 @@ let savedPlanOptions = [];
 let pathwayFocus = "undecided";
 let rigorGoal = "balanced";
 let transcriptPath = null;
+let studentRecordTranscriptPath = null;
+let studentRecordTranscriptName = null;
 let pendingTranscriptFile = null;
 let transcriptMatches = [];
 let planDirty = false;
@@ -125,7 +130,21 @@ let planRevision = 0;
 let autosaveTimer = null;
 let saveQueue = Promise.resolve();
 let activeCoursePicker = null;
+let signOutInProgress = false;
 const historyEditGrades = new Set();
+
+function setTranscriptAccess(enabled) {
+    transcriptFileInput.disabled = !enabled;
+    scanTranscriptButton.disabled = !enabled;
+    transcriptStorageConsent.disabled = !enabled;
+    importTranscriptButton.disabled = !enabled;
+}
+
+function requireTranscriptSignIn() {
+    if (signedInUser) return true;
+    setStatus(transcriptStatus, "Sign in using the navigation button before adding a transcript.", true);
+    return false;
+}
 
 function setStatus(element, message, isError = false) {
     element.textContent = message;
@@ -611,15 +630,6 @@ function findTranscriptMatches(lines) {
     return [...matchesByCourseAndGrade.values()];
 }
 
-function courseLevel(course) {
-    const title = normalizeText(course.title);
-    if (/\bap\b/.test(title)) return "ap";
-    if (/\bhonors?\b/.test(title)) return "honors";
-    return "other";
-}
-
-function populateCourseOptions(select, courses, currentCourse = null) {
-    select.replaceChildren();
 function courseTitleForRow(row) {
     return coursesById.get(row.courseId)?.title || row.customTitle || "";
 }
@@ -738,163 +748,10 @@ function renderCoursePickerOptions(row, slotNumber) {
         selectableCourses.filter((course) => !isSuggestedCourse(course, slotNumber))
     );
 
-    if (currentCourse && !courses.some((course) => course.id === currentCourse.id)) {
-        const group = document.createElement("optgroup");
-        group.label = "Current selection";
-        const option = document.createElement("option");
-        option.value = currentCourse.id;
-        option.textContent = currentCourse.title;
-        group.append(option);
-        select.append(group);
-    }
-
     const customOption = document.createElement("option");
     customOption.value = "__custom";
     customOption.textContent = "Other / custom course";
-    select.append(customOption);
-}
-
-function addCourseSelect(row, locked, onCourseChange) {
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", `Course for grade ${row.grade}`);
-    select.disabled = locked;
-
-    const field = document.createElement("div");
-    field.className = "sheet-course-field";
-    const newCourse = !row.courseId && !row.customTitle;
-
-    if (newCourse) {
-        const searchLabel = document.createElement("label");
-        searchLabel.className = "sheet-course-filter-field";
-        searchLabel.textContent = "Search courses";
-        const searchInput = document.createElement("input");
-        searchInput.type = "search";
-        searchInput.placeholder = "Course title or subject";
-        searchInput.setAttribute("aria-label", `Search courses for grade ${row.grade}`);
-        searchInput.disabled = locked;
-        searchLabel.append(searchInput);
-        field.append(searchLabel);
-
-        const filters = document.createElement("div");
-        filters.className = "sheet-course-filters";
-        const subjectLabel = document.createElement("label");
-        subjectLabel.className = "sheet-course-filter-field";
-        subjectLabel.textContent = "Subject";
-        const subjectFilter = document.createElement("select");
-        subjectFilter.setAttribute("aria-label", `Filter courses by subject for grade ${row.grade}`);
-        subjectFilter.disabled = locked;
-        const allSubjects = document.createElement("option");
-        allSubjects.value = "";
-        allSubjects.textContent = "All subjects";
-        subjectFilter.append(allSubjects);
-        for (const subject of new Set(catalogCourses.map((course) => course.subject))) {
-            const option = document.createElement("option");
-            option.value = subject;
-            option.textContent = subject;
-            subjectFilter.append(option);
-        }
-        subjectLabel.append(subjectFilter);
-
-        const levelLabel = document.createElement("label");
-        levelLabel.className = "sheet-course-filter-field";
-        levelLabel.textContent = "Course type";
-        const levelFilter = document.createElement("select");
-        levelFilter.setAttribute("aria-label", `Filter courses by level for grade ${row.grade}`);
-        levelFilter.disabled = locked;
-        for (const [value, label] of [
-            ["", "All levels"],
-            ["ap", "AP"],
-            ["honors", "Honors"],
-            ["other", "Other"]
-        ]) {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = label;
-            levelFilter.append(option);
-        }
-        levelLabel.append(levelFilter);
-        filters.append(subjectLabel, levelLabel);
-
-        const availabilityLabel = document.createElement("label");
-        availabilityLabel.className = "sheet-course-filter-field";
-        availabilityLabel.textContent = "Course grade availability";
-        const availabilityFilter = document.createElement("select");
-        availabilityFilter.setAttribute("aria-label", `Filter courses by grade availability for grade ${row.grade}`);
-        availabilityFilter.disabled = locked;
-        const anyGradeOption = document.createElement("option");
-        anyGradeOption.value = "";
-        anyGradeOption.textContent = "Any grade";
-        availabilityFilter.append(anyGradeOption);
-        for (let grade = 9; grade <= 12; grade += 1) {
-            const option = document.createElement("option");
-            option.value = String(grade);
-            option.textContent = `Available for Grade ${grade}`;
-            availabilityFilter.append(option);
-        }
-        availabilityFilter.value = String(row.grade);
-        availabilityLabel.append(availabilityFilter);
-        filters.append(availabilityLabel);
-
-        const resultsLabel = document.createElement("label");
-        resultsLabel.className = "sheet-course-filter-field";
-        resultsLabel.textContent = "Matching courses";
-        select.setAttribute("aria-label", `Matching courses for grade ${row.grade}`);
-        resultsLabel.append(select);
-        const resultsStatus = document.createElement("span");
-        resultsStatus.className = "sheet-course-search-status";
-        resultsStatus.setAttribute("role", "status");
-        resultsStatus.setAttribute("aria-live", "polite");
-        field.append(filters, resultsLabel, resultsStatus);
-
-        const updateResults = () => {
-            const query = normalizeText(searchInput.value);
-            const subject = subjectFilter.value;
-            const level = levelFilter.value;
-            const availableGrade = Number(availabilityFilter.value);
-            const filteredCourses = catalogCourses.filter((course) => {
-                const searchableText = normalizeText(`${course.title} ${course.subject} ${courseAliases(course).join(" ")}`);
-                const courseGrades = String(course.grades || "").match(/\d+/g)?.map(Number) || [];
-                return (!query || searchableText.includes(query))
-                    && (!subject || course.subject === subject)
-                    && (!level || courseLevel(course) === level)
-                    && (!availableGrade || !courseGrades.length || courseGrades.includes(availableGrade));
-            });
-            populateCourseOptions(select, filteredCourses, coursesById.get(row.courseId));
-            select.value = row.customTitle ? "__custom" : row.courseId;
-            resultsStatus.textContent = filteredCourses.length
-                ? `${filteredCourses.length} course${filteredCourses.length === 1 ? "" : "s"} found`
-                : "No courses found. Adjust your search or filters, or choose a custom course.";
-        };
-        searchInput.addEventListener("input", updateResults);
-        subjectFilter.addEventListener("change", updateResults);
-        levelFilter.addEventListener("change", updateResults);
-        availabilityFilter.addEventListener("change", updateResults);
-        updateResults();
-    } else {
-        populateCourseOptions(select, catalogCourses);
-        select.value = row.customTitle ? "__custom" : row.courseId;
-        field.append(select);
-    }
-
-    select.value = row.customTitle ? "__custom" : row.courseId;
-    select.addEventListener("change", () => {
-        row.courseId = select.value === "__custom" ? "" : select.value;
-        row.customTitle = select.value === "__custom" ? row.customTitle : "";
-        customInput.hidden = select.value !== "__custom";
-        onCourseChange();
-        setDirty();
-    });
     coursePickerSelect.append(customOption);
-
-    const selectedValue = row.customTitle
-        ? "__custom"
-        : HEALTH_PE_COURSE_IDS.has(row.courseId)
-            ? HEALTH_PE_COMBINED_COURSE.id
-            : row.courseId;
-    if (selectedValue) coursePickerSelect.value = selectedValue;
-    else coursePickerSelect.selectedIndex = -1;
-    customCourseField.hidden = selectedValue !== "__custom";
-    customCourseTitle.value = row.customTitle || "";
 }
 
 function renderCoursePickerSearchResults() {
@@ -925,24 +782,6 @@ function renderCoursePickerSearchResults() {
         return;
     }
 
-    field.append(customInput);
-    return field;
-}
-
-function scheduleAutosave() {
-    if (!signedInUser) return;
-    window.clearTimeout(autosaveTimer);
-    autosaveTimer = window.setTimeout(() => {
-        autosaveTimer = null;
-        void savePlan();
-    }, AUTOSAVE_DELAY_MS);
-}
-
-function setDirty(message = "Changes will save automatically…") {
-    planDirty = true;
-    planRevision += 1;
-    setStatus(planStatus, message);
-    scheduleAutosave();
     for (const course of matches.slice(0, 10)) {
         const result = document.createElement("button");
         result.type = "button";
@@ -974,6 +813,15 @@ function setDirty(message = "Changes will save automatically…") {
         more.textContent = `Showing 10 of ${matches.length} matches. Refine your search to see more.`;
         coursePickerSearchResults.append(more);
     }
+}
+
+function scheduleAutosave() {
+    if (!signedInUser) return;
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = window.setTimeout(() => {
+        autosaveTimer = null;
+        void savePlan();
+    }, AUTOSAVE_DELAY_MS);
 }
 
 function addCourseSelect(row, locked, slotNumber, onCourseChange) {
@@ -1572,6 +1420,7 @@ function renderPlan() {
             empty.colSpan = 4;
             emptyRow.append(empty);
             yearPlanGrid.append(emptyRow);
+        }
         const regularCourses = coursesForYear.filter((course) => !course.extraSlot);
         const extraSlots = coursesForYear.filter((course) => course.extraSlot);
         const slotsForYear = [...regularCourses];
@@ -1607,7 +1456,6 @@ function renderPlan() {
                 subjectCell.textContent = selectedCourse?.subject || (course.customTitle ? "Custom course" : "—");
                 gradeSelect.disabled = locked;
                 gradeSelect.setAttribute("aria-label", `Grade for ${selectedCourse?.title || course.customTitle || "course"}`);
-                source.textContent = course.source === "transcript" ? "Transcript match" : "Planned";
             }));
 
             const gradeCell = document.createElement("td");
@@ -1856,6 +1704,8 @@ async function loadPlan() {
     currentGrade = 9;
     planCourses = [];
     transcriptPath = null;
+    studentRecordTranscriptPath = null;
+    studentRecordTranscriptName = null;
     planDirty = false;
     planRevision = 0;
     currentGradeSelect.value = "9";
@@ -1866,12 +1716,13 @@ async function loadPlan() {
     try {
         response = await supabaseClient
             .from("student_plans")
-            .select("current_grade,courses,transcript_path")
+            .select("current_grade,courses,transcript_path,student_data,interest_preferences,student_record_transcript_path,student_record_transcript_name")
             .eq("user_id", user.id)
             .maybeSingle();
     } catch (error) {
         if (signedInUser?.id !== user.id) return;
-        setStatus(planStatus, `Could not load your plan: ${error.message || "network request failed"}`, true);
+        const accountSchemaMessage = window.PascackAccountData.accountSyncSchemaMessage(error);
+        setStatus(planStatus, accountSchemaMessage || `Could not load your plan: ${error.message || "network request failed"}`, true);
         renderPlan();
         return;
     }
@@ -1879,7 +1730,8 @@ async function loadPlan() {
     const { data, error } = response;
 
     if (error) {
-        setStatus(planStatus, `Could not load your plan: ${error.message}`, true);
+        const accountSchemaMessage = window.PascackAccountData.accountSyncSchemaMessage(error);
+        setStatus(planStatus, accountSchemaMessage || `Could not load your plan: ${error.message}`, true);
         renderPlan();
         return;
     }
@@ -1895,27 +1747,60 @@ async function loadPlan() {
             setStatus(planStatus, "The saved plan contains a course with an invalid grade. It was not changed.", true);
             return;
         }
-        currentGrade = savedGrade;
-        planCourses = loadedCourses;
+        const hasAccountData = window.PascackAccountData.isStudentData(data.student_data);
         transcriptPath = data.transcript_path;
-        pathwayFocus = data.pathway_focus || "undecided";
-        rigorGoal = data.rigor_goal || "balanced";
-        currentPlanId = data.active_plan_id || null;
+        studentRecordTranscriptPath = data.student_record_transcript_path || null;
+        studentRecordTranscriptName = data.student_record_transcript_name || null;
         planDirty = false;
-        try {
-            const library = StudentPlanner.restorePlanOptions(data.plan_options || [], currentPlanId);
-            savedPlanOptions = library.planOptions;
-            const saved = StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
-            savedPlanOptions = saved.planOptions;
-        } catch (error) {
-            setStatus(planStatus, `Your account plan loaded, but the device draft could not be updated: ${error.message}`, true);
-            renderPlan();
-            return;
+        if (hasAccountData) {
+            try {
+                await window.PascackAccountData.restoreAccountSnapshot(supabaseClient, data, savedGrade);
+                const studentData = StudentPlanner.load();
+                studentData.profile.currentGrade = String(savedGrade);
+                StudentPlanner.save(studentData);
+                currentGrade = savedGrade;
+                planCourses = StudentPlanner.schedulePlan().courses.map((course) => createCourseRow(course));
+            } catch (error) {
+                setStatus(planStatus, `Your account plan loaded, but some saved information could not be restored: ${error.message}`, true);
+                currentGrade = savedGrade;
+                planCourses = loadedCourses;
+                try {
+                    StudentPlanner.saveSchedulePlan(currentGrade, planCourses);
+                } catch (saveError) {
+                    setStatus(planStatus, `Could not update the device draft: ${saveError.message}`, true);
+                    renderPlan();
+                    return;
+                }
+                renderPlan();
+                updateSavedTranscriptState();
+                return;
+            }
+        } else {
+            currentGrade = savedGrade;
+            planCourses = loadedCourses;
+            try {
+                StudentPlanner.saveSchedulePlan(currentGrade, planCourses);
+            } catch (error) {
+                setStatus(planStatus, `Your account plan loaded, but the device draft could not be updated: ${error.message}`, true);
+                renderPlan();
+                return;
+            }
         }
         setStatus(planStatus, "Your saved plan is up to date.");
     } else {
+        let localDraft;
+        try {
+            localDraft = StudentPlanner.schedulePlan();
+        } catch (error) {
+            setStatus(planStatus, `Could not restore the device draft: ${error.message}`, true);
+            return;
+        }
+        currentGrade = localDraft.currentGrade;
+        planCourses = localDraft.courses.map((course) => createCourseRow(course));
         planDirty = planCourses.length > 0;
         transcriptPath = null;
+        studentRecordTranscriptPath = null;
+        studentRecordTranscriptName = null;
         setStatus(planStatus, planDirty
             ? "Your device draft is ready. Save plan to keep it with this account."
             : "Your plan is ready. Changes save on this device automatically.");
@@ -1925,11 +1810,16 @@ async function loadPlan() {
     quickGradeSelect.value = String(currentGrade);
     renderPlan();
     updateSavedTranscriptState();
+    if (!data || !window.PascackAccountData.isStudentData(data.student_data)) {
+        await savePlan();
+    }
 }
 
 async function showSignedInState(user) {
     signedInUser = user;
-    accountAccess.hidden = true;
+    updatePlannerNavAuthControl(true);
+    setTranscriptAccess(true);
+    if (accountAccess.open) accountAccess.close();
     signOutButton.hidden = false;
     deletePlanButton.hidden = false;
     planStorageLabel.textContent = "Signed in · save to sync your plan";
@@ -1937,23 +1827,24 @@ async function showSignedInState(user) {
     await loadPlan();
 }
 
-function showSignedOutState() {
+async function showSignedOutState() {
     window.clearTimeout(autosaveTimer);
     autosaveTimer = null;
     signedInUser = null;
-    plannerApp.hidden = true;
-    authPanel.hidden = false;
+    updatePlannerNavAuthControl(false);
+    setTranscriptAccess(false);
+    if (accountAccess.open) accountAccess.close();
     currentGrade = 9;
     planCourses = [];
     let restoreError = "";
-    accountAccess.hidden = false;
-    accountAccess.open = false;
     signOutButton.hidden = true;
     deletePlanButton.hidden = true;
     planStorageLabel.textContent = "Private draft on this device";
     document.querySelector("#signed-in-email").textContent = "No account needed to explore and edit this plan.";
     historyEditGrades.clear();
     transcriptPath = null;
+    studentRecordTranscriptPath = null;
+    studentRecordTranscriptName = null;
     pendingTranscriptFile = null;
     transcriptMatches = [];
     planDirty = false;
@@ -1962,6 +1853,7 @@ function showSignedOutState() {
     transcriptStorageConsent.checked = false;
     transcriptReview.hidden = true;
     setStatus(transcriptStatus, "");
+    const cleanup = window.PascackAccountData.clearLocalAccountData();
     currentGradeSelect.value = "9";
     renderPlan();
     updateSavedTranscriptState();
@@ -1980,7 +1872,30 @@ function showSignedOutState() {
     quickGradeSelect.value = String(currentGrade);
     quickStatusSelect.value = "current";
     renderPlan();
-    setStatus(planStatus, restoreError || "Draft saved on this device. Sign in only if you want to sync it across devices.", Boolean(restoreError));
+    try {
+        await cleanup;
+    } catch (error) {
+        restoreError = `Signed out, but some local information could not be removed: ${error.message}`;
+    }
+    setStatus(planStatus, restoreError || "Signed out. Sign in again to restore your saved account information.", Boolean(restoreError));
+}
+
+function updatePlannerNavAuthControl(isSignedIn) {
+    const control = document.querySelector(".site-nav .nav-signin");
+    if (!control) return;
+    if (isSignedIn && control.tagName !== "BUTTON") {
+        const signOutControl = document.createElement("button");
+        signOutControl.type = "button";
+        signOutControl.className = "nav-signin";
+        signOutControl.textContent = "Sign out";
+        control.replaceWith(signOutControl);
+    } else if (!isSignedIn && control.tagName !== "A") {
+        const signInControl = document.createElement("a");
+        signInControl.className = "nav-signin";
+        signInControl.href = "#auth-panel";
+        signInControl.textContent = "Sign in / Sign up";
+        control.replaceWith(signInControl);
+    }
 }
 
 async function handleAuth(mode) {
@@ -2024,6 +1939,39 @@ async function handleAuth(mode) {
     }
 }
 
+async function signOutUser() {
+    if (!signedInUser || signOutInProgress) return;
+    signOutInProgress = true;
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    try {
+        if (await window.PascackAccountData.hasUnconsentedTranscript(studentRecordTranscriptPath)
+            && !window.confirm(
+                "A transcript saved in Student Record has not been approved for account storage. Sign out and remove that local file? It will not be restored on another device."
+            )) return;
+        await savePlan();
+        await saveQueue;
+        if (planDirty) return;
+        if (pendingTranscriptFile && !window.confirm("Sign out and discard the selected, not-yet-uploaded transcript PDF?")) return;
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) {
+            setStatus(planStatus, `Could not sign out: ${error.message}`, true);
+            return;
+        }
+        if (signedInUser) await showSignedOutState();
+    } catch (error) {
+        setStatus(planStatus, `Could not sign out: ${error.message || "request failed"}`, true);
+    } finally {
+        signOutInProgress = false;
+        const navControl = document.querySelector(".site-nav .nav-signin");
+        if (signedInUser && navControl?.tagName === "BUTTON") {
+            navControl.disabled = false;
+            navControl.textContent = "Sign out";
+        }
+        signOutButton.disabled = false;
+    }
+}
+
 async function handleGoogleSignIn() {
     if (!supabaseClient) {
         setStatus(authStatus, "Google sign-in is not configured yet. Add the Supabase project URL and public anon key, then enable Google in Supabase Auth.", true);
@@ -2047,6 +1995,7 @@ async function handleGoogleSignIn() {
 }
 
 async function scanTranscript() {
+    if (!requireTranscriptSignIn()) return;
     const file = transcriptFileInput.files?.[0];
     if (!file) {
         setStatus(transcriptStatus, "Choose a PDF transcript first.", true);
@@ -2062,11 +2011,13 @@ async function scanTranscript() {
     }
 
     setStatus(transcriptStatus, "Reading course names in your browser…");
-    document.querySelector("#scan-transcript-button").disabled = true;
+    scanTranscriptButton.disabled = true;
     transcriptReview.hidden = true;
+    const userId = signedInUser.id;
 
     try {
         const extracted = await extractTextFromPdf(file);
+        if (signedInUser?.id !== userId) return;
         if (normalizeText(extracted.text).length < 20) {
             throw new Error("No readable text was found. Scanned/image-only PDFs are not supported; use a text-based PDF.");
         }
@@ -2087,14 +2038,16 @@ async function scanTranscript() {
             setStatus(transcriptStatus, "No catalog matches were found. You can still add courses manually and save the PDF with your plan.");
         }
     } catch (error) {
+        if (signedInUser?.id !== userId) return;
         pendingTranscriptFile = null;
         setStatus(transcriptStatus, error.message || "Could not read the PDF.", true);
     } finally {
-        document.querySelector("#scan-transcript-button").disabled = false;
+        scanTranscriptButton.disabled = !signedInUser;
     }
 }
 
 function importTranscriptMatches() {
+    if (!requireTranscriptSignIn()) return;
     if (!pendingTranscriptFile) {
         setStatus(transcriptStatus, "Read a transcript PDF before importing matches.", true);
         return;
@@ -2148,9 +2101,7 @@ function importTranscriptMatches() {
 
 function savePlan({ uploadTranscript = false } = {}) {
     if (!signedInUser) {
-        accountAccess.open = true;
-        authPanel.focus();
-        setStatus(planStatus, "Your draft is already saved on this device. Sign in if you want to save it across devices.");
+        setStatus(planStatus, "Your draft is already saved on this device. Use Sign in / Sign up in the navigation to sync it across devices.");
         return;
     }
     if (uploadTranscript && pendingTranscriptFile && !transcriptStorageConsent.checked) {
@@ -2183,10 +2134,19 @@ async function performSave(user, uploadTranscript) {
     }));
     const fileToUpload = uploadTranscript ? pendingTranscriptFile : null;
     const previousPath = transcriptPath;
+    const previousStudentRecordTranscriptPath = studentRecordTranscriptPath;
     let uploadedPath = null;
+    let accountSnapshot = null;
+    let accountRowSaved = false;
     savePlanButton.disabled = true;
     setStatus(planStatus, uploadTranscript ? "Saving your plan…" : "Saving changes to your account…");
     try {
+        accountSnapshot = await window.PascackAccountData.prepareAccountSnapshot(
+            supabaseClient,
+            user.id,
+            studentRecordTranscriptPath,
+            studentRecordTranscriptName
+        );
         if (fileToUpload) {
             uploadedPath = `${user.id}/${newId()}.pdf`;
             const { error } = await supabaseClient.storage
@@ -2218,19 +2178,21 @@ async function performSave(user, uploadTranscript) {
             pathway_focus: pathwayFocus,
             rigor_goal: rigorGoal,
             transcript_path: uploadedPath || previousPath,
+            student_data: accountSnapshot.student_data,
+            interest_preferences: accountSnapshot.interest_preferences,
+            student_record_transcript_path: accountSnapshot.student_record_transcript_path,
+            student_record_transcript_name: accountSnapshot.student_record_transcript_name,
             updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
-        if (error) {
-            if (uploadedPath) {
-                const cleanup = await supabaseClient.storage.from(TRANSCRIPT_BUCKET).remove([uploadedPath]);
-                if (cleanup.error) {
-                    throw new Error(`Could not save your plan: ${error.message}. The new PDF could not be removed: ${cleanup.error.message}`);
-                }
-            }
-            throw new Error(`Could not save your plan: ${error.message}`);
-        }
+        if (error) throw new Error(`Could not save your plan: ${error.message}`);
+        accountRowSaved = true;
 
         transcriptPath = uploadedPath || previousPath;
+        studentRecordTranscriptPath = accountSnapshot.student_record_transcript_path;
+        studentRecordTranscriptName = accountSnapshot.student_record_transcript_name;
+        if (accountSnapshot.uploadedTranscriptPath) {
+            await window.PascackAccountData.markLocalTranscriptSynced(accountSnapshot.uploadedTranscriptPath);
+        }
         if (fileToUpload && pendingTranscriptFile === fileToUpload) {
             pendingTranscriptFile = null;
             transcriptFileInput.value = "";
@@ -2245,6 +2207,16 @@ async function performSave(user, uploadTranscript) {
                 return;
             }
         }
+        if (previousStudentRecordTranscriptPath
+            && previousStudentRecordTranscriptPath !== studentRecordTranscriptPath) {
+            const { error: removeError } = await supabaseClient.storage
+                .from(TRANSCRIPT_BUCKET)
+                .remove([previousStudentRecordTranscriptPath]);
+            if (removeError) {
+                setStatus(planStatus, `Account data saved, but the previous Student Record transcript could not be deleted: ${removeError.message}`, true);
+                return;
+            }
+        }
         if (planDirty) {
             setStatus(planStatus, "Saved. Newer changes are still being saved…");
             scheduleAutosave();
@@ -2256,8 +2228,23 @@ async function performSave(user, uploadTranscript) {
             setStatus(planStatus, "Changes saved to your account.");
         }
     } catch (error) {
-        planDirty = true;
-        setStatus(planStatus, error.message || "Could not save your plan.", true);
+        const cleanupErrors = [];
+        if (!accountRowSaved) {
+            for (const path of [uploadedPath, accountSnapshot?.uploadedTranscriptPath].filter(Boolean)) {
+                try {
+                    const { error: cleanupError } = await supabaseClient.storage.from(TRANSCRIPT_BUCKET).remove([path]);
+                    if (cleanupError) cleanupErrors.push(cleanupError.message);
+                } catch (cleanupError) {
+                    cleanupErrors.push(cleanupError.message || "request failed");
+                }
+            }
+        }
+        planDirty = accountRowSaved ? planRevision !== revisionAtSave : true;
+        const accountSchemaMessage = window.PascackAccountData.accountSyncSchemaMessage(error);
+        const message = accountSchemaMessage || (accountRowSaved
+            ? `Account data was saved, but local transcript state could not be updated: ${error.message || "request failed"}`
+            : `Could not save your plan: ${error.message || "request failed"}${cleanupErrors.length ? `. Uploaded transcript cleanup failed: ${cleanupErrors.join("; ")}` : ""}`);
+        setStatus(planStatus, message, true);
     } finally {
         savePlanButton.disabled = false;
     }
@@ -2362,6 +2349,7 @@ async function deletePlan() {
 
 function initialize() {
     setupCoursePicker();
+    setTranscriptAccess(false);
     populateCourseOptions(quickSubjectSelect, quickCourseSelect);
     quickGradeSelect.value = String(currentGrade);
     quickStatusSelect.value = "current";
@@ -2389,29 +2377,6 @@ function initialize() {
     signUpButton.addEventListener("click", () => handleAuth("signup"));
     googleSignInButton.addEventListener("click", handleGoogleSignIn);
 
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase?.createClient) {
-        setStatus(
-            authStatus,
-            "Sign-in is not configured yet. Add your Supabase project URL and public publishable/anon key, apply the SQL migration, and enable Google in Supabase Auth.",
-            true
-        );
-        return;
-    }
-
-    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    document.querySelector("#sign-out-button").addEventListener("click", async () => {
-        window.clearTimeout(autosaveTimer);
-        autosaveTimer = null;
-        if (planDirty) await savePlan();
-        await saveQueue;
-        if (planDirty) return;
-        if (pendingTranscriptFile && !window.confirm("Sign out and discard the selected, not-yet-uploaded transcript PDF?")) return;
-        const { error } = await supabaseClient.auth.signOut();
-        if (error) {
-            setStatus(planStatus, `Could not sign out: ${error.message}`, true);
-            return;
-        }
-        showSignedOutState();
     quickSubjectSelect.addEventListener("change", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
     quickCourseSearch.addEventListener("input", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
     planOptionPicker.addEventListener("change", renderPlanOptionControls);
@@ -2446,25 +2411,44 @@ function initialize() {
         renderPlan();
         setDirty();
     });
-    document.querySelector("#scan-transcript-button").addEventListener("click", scanTranscript);
+    scanTranscriptButton.addEventListener("click", scanTranscript);
     transcriptFileInput.addEventListener("change", () => {
+        if (!requireTranscriptSignIn()) {
+            transcriptFileInput.value = "";
+            return;
+        }
         pendingTranscriptFile = null;
         transcriptMatches = [];
         transcriptReview.hidden = true;
         transcriptStorageConsent.checked = false;
         setStatus(transcriptStatus, "");
     });
-    document.querySelector("#import-matches-button").addEventListener("click", importTranscriptMatches);
+    importTranscriptButton.addEventListener("click", importTranscriptMatches);
     savePlanButton.addEventListener("click", () => savePlan({ uploadTranscript: true }));
     downloadSavedTranscriptButton.addEventListener("click", downloadSavedTranscript);
     document.querySelector("#download-csv-button").addEventListener("click", downloadCsv);
     deletePlanButton.addEventListener("click", deletePlan);
     const openAccountForHash = () => {
         if (window.location.hash === "#auth-panel") {
-            accountAccess.open = true;
-            authPanel.focus();
+            if (!accountAccess.open) accountAccess.showModal();
+            authEmailInput.focus();
+        } else if (accountAccess.open) {
+            accountAccess.close();
         }
     };
+    document.querySelector(".site-nav").addEventListener("click", (event) => {
+        const control = event.target.closest(".nav-signin");
+        if (!control) return;
+        if (signedInUser) {
+            event.preventDefault();
+            control.disabled = true;
+            control.textContent = "Signing out…";
+            void signOutUser();
+        } else if (window.location.hash === "#auth-panel" && !accountAccess.open) {
+            openAccountForHash();
+        }
+    });
+    closeAuthDialogButton.addEventListener("click", () => accountAccess.close());
     openAccountForHash();
     window.addEventListener("hashchange", openAccountForHash);
 
@@ -2474,20 +2458,11 @@ function initialize() {
             "Sign-in is not configured yet. Add your Supabase project URL and public anon key, apply the SQL migration, and enable Google in Supabase Auth.",
             true
         );
-        renderPlan();
         return;
     }
 
     supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    signOutButton.addEventListener("click", async () => {
-        if (pendingTranscriptFile && !window.confirm("The selected transcript PDF has not been saved. Sign out and discard the PDF? Your course draft will stay on this device.")) return;
-        const { error } = await supabaseClient.auth.signOut();
-        if (error) {
-            setStatus(planStatus, `Could not sign out: ${error.message}`, true);
-            return;
-        }
-        showSignedOutState();
-    });
+    signOutButton.addEventListener("click", signOutUser);
 
     supabaseClient.auth.getSession().then(({ data, error }) => {
         if (error) {
@@ -2501,6 +2476,7 @@ function initialize() {
 
     supabaseClient.auth.onAuthStateChange((_event, session) => {
         if (session?.user && !signedInUser) showSignedInState(session.user);
+        else if (!session?.user && signedInUser) void showSignedOutState();
     });
 }
 

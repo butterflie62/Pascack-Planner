@@ -9,6 +9,10 @@
     <script src="./program-data.js" defer></script>
     <script src="./student-data.js" defer></script>
     <script src="./profile.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+    <script src="./supabase-config.js" defer></script>
+    <script src="./account-data.js" defer></script>
+    <script src="./site-auth.js" defer></script>
 </head>
 <body>
     <header class="site-header">
@@ -35,7 +39,7 @@
             </div>
         </section>
         <div class="section-wrap content-page student-profile-page">
-            <p class="student-data-status" id="profile-status" role="status">Your plan is saved in this browser only.</p>
+            <p class="student-data-status" id="profile-status" role="status">Your information saves on this device and syncs to your account before sign-out.</p>
             <a class="button button-navy" href="./planner.html">Back to Build Schedule <span aria-hidden="true">→</span></a>
             <section class="student-panel" aria-labelledby="student-details-title">
                 <p class="eyebrow eyebrow-dark">About your timeline</p>
@@ -97,9 +101,13 @@
             <section class="student-panel transcript-panel" aria-labelledby="transcript-title">
                 <p class="eyebrow eyebrow-dark">Optional, private file</p>
                 <h2 class="content-heading" id="transcript-title">Transcript</h2>
-                <p class="section-intro">Choose a transcript file to keep in this browser. It is not sent to a server and is not automatically read. Use the class form above to add courses and grades to your plan.</p>
+                <p class="section-intro">By default, the transcript stays in this browser and is not automatically read. To restore it after signing in on another device, allow a private copy to sync to your account when you sign out.</p>
                 <label class="transcript-upload">Select transcript (PDF, image, or document; up to 15 MB)
                     <input id="transcript-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx">
+                </label>
+                <label class="planner-consent">
+                    <input id="profile-transcript-cloud-consent" type="checkbox">
+                    <span>Allow this transcript file to be stored in my private account so it can be restored after sign-in.</span>
                 </label>
                 <p id="transcript-status" class="student-data-status" role="status">No transcript stored.</p>
                 <button class="button button-quiet" id="remove-transcript" type="button" hidden>Remove saved transcript</button>
