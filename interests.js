@@ -44,7 +44,7 @@ const status = document.querySelector("#interest-save-note");
 function saveInterests(values) {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(values));
-        status.textContent = "Your choices are saved in this browser only.";
+        status.textContent = "Your choices are saved on this device and sync to your account before sign-out.";
         return true;
     } catch (error) {
         status.textContent = `Could not save your choices: ${error.message}`;

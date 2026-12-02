@@ -139,6 +139,7 @@
     <script src="./supabase-config.js" defer></script>
     <script src="./program-data.js" defer></script>
     <script src="./student-data.js" defer></script>
+    <script src="./account-data.js" defer></script>
     <script src="./planner.js" defer></script>
 </head>
 <body class="planner-page">
@@ -275,17 +276,17 @@
                     <div>
                         <p class="eyebrow eyebrow-dark">Bring in completed courses</p>
                         <h3 id="transcript-title">Upload a PDF transcript</h3>
-                        <p class="planner-copy">Course names and grade levels are matched in your browser. Review every match before importing. Imported courses save automatically and reappear in your four-year spreadsheet when you sign in. The original PDF is uploaded privately only after you confirm permission and click Save plan.</p>
+                        <p class="planner-copy">Sign in using the navigation button before selecting or reading a transcript. Course names and grade levels are matched in your browser. Review every match before importing. The original PDF is uploaded privately only after you confirm permission and click Save plan.</p>
                     </div>
                     <div class="transcript-upload">
                         <label class="planner-field" for="transcript-file">
                             <span>Transcript PDF (maximum 10 MB)</span>
-                            <input id="transcript-file" type="file" accept="application/pdf,.pdf">
+                            <input id="transcript-file" type="file" accept="application/pdf,.pdf" disabled>
                         </label>
-                        <button class="button button-navy" type="button" id="scan-transcript-button">Read transcript</button>
+                        <button class="button button-navy" type="button" id="scan-transcript-button" disabled>Read transcript</button>
                     </div>
                     <label class="planner-consent">
-                        <input id="transcript-storage-consent" type="checkbox">
+                        <input id="transcript-storage-consent" type="checkbox" disabled>
                         <span>I have permission to upload this transcript, and I understand the original PDF will be stored in this Supabase project.</span>
                     </label>
                     <button class="button button-outline" id="download-saved-transcript-button" type="button" hidden>Download saved transcript</button>
@@ -295,7 +296,7 @@
                         <h4>Review detected courses</h4>
                         <p class="planner-copy">Grades are autofilled from transcript labels when available. Any estimated grade is marked; you can adjust it in your plan after importing. Unmatched courses are kept as editable custom titles.</p>
                         <div id="transcript-matches" class="transcript-matches"></div>
-                        <button class="button button-navy" type="button" id="import-matches-button">Add matches to my plan</button>
+                        <button class="button button-navy" type="button" id="import-matches-button" disabled>Add matches to my plan</button>
                     </div>
                 </section>
 

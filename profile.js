@@ -1,10 +1,29 @@
 const profileStatus = document.querySelector("#profile-status");
 const transcriptStatus = document.querySelector("#transcript-status");
 const transcriptInput = document.querySelector("#transcript-file");
+const transcriptCloudConsent = document.querySelector("#profile-transcript-cloud-consent");
 const removeTranscriptButton = document.querySelector("#remove-transcript");
 const subjectPicker = document.querySelector("#class-subject");
 const coursePicker = document.querySelector("#class-course");
 let studentState;
+
+try {
+    transcriptCloudConsent.checked = localStorage.getItem("pascack-planner-profile-transcript-cloud-consent") === "true";
+} catch (error) {
+    showProfileStatus(`Could not load your transcript sync preference: ${error.message}`, true);
+}
+transcriptCloudConsent.addEventListener("change", () => {
+    try {
+        if (transcriptCloudConsent.checked) {
+            localStorage.setItem("pascack-planner-profile-transcript-cloud-consent", "true");
+        } else {
+            localStorage.removeItem("pascack-planner-profile-transcript-cloud-consent");
+        }
+    } catch (error) {
+        transcriptCloudConsent.checked = false;
+        showProfileStatus(`Could not save your transcript sync preference: ${error.message}`, true);
+    }
+});
 
 function showProfileStatus(message, isError = false) {
     profileStatus.textContent = message;
@@ -14,7 +33,7 @@ function showProfileStatus(message, isError = false) {
 function saveStudentState() {
     try {
         StudentPlanner.save(studentState);
-        showProfileStatus("Your plan is saved in this browser only.");
+        showProfileStatus("Your information is saved on this device and syncs to your account before sign-out.");
     } catch (error) {
         showProfileStatus(error.message, true);
     }
