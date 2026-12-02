@@ -3,6 +3,7 @@ const SUPABASE_ANON_KEY = window.PASCACK_SUPABASE_CONFIG?.anonKey;
 const TRANSCRIPT_BUCKET = "student-transcripts";
 const MAX_TRANSCRIPT_BYTES = 10 * 1024 * 1024;
 const MAX_TRANSCRIPT_PAGES = 30;
+const AUTOSAVE_DELAY_MS = 700;
 const INITIAL_SLOTS_PER_GRADE = 8;
 const COURSE_SLOT_SUGGESTIONS = [
     "Math",
@@ -14,6 +15,22 @@ const COURSE_SLOT_SUGGESTIONS = [
     "Elective",
     "Elective"
 ];
+const CORE_COURSE_SUBJECTS = new Set([
+    "english",
+    "social-studies",
+    "mathematics",
+    "science",
+    "health-physical-education",
+    "world-languages"
+]);
+const COURSE_SLOT_SUGGESTED_SUBJECTS = {
+    1: "mathematics",
+    2: "english",
+    3: "social-studies",
+    4: "science",
+    5: "health-physical-education",
+    6: "world-languages"
+};
 
 const authPanel = document.querySelector("#auth-panel");
 const authForm = document.querySelector("#auth-form");
@@ -34,6 +51,8 @@ const recommendationCopy = document.querySelector("#recommendation-copy");
 const continuePlanningButton = document.querySelector("#continue-planning");
 const transcriptFileInput = document.querySelector("#transcript-file");
 const transcriptStatus = document.querySelector("#transcript-status");
+const savedTranscriptStatus = document.querySelector("#saved-transcript-status");
+const downloadSavedTranscriptButton = document.querySelector("#download-saved-transcript-button");
 const transcriptReview = document.querySelector("#transcript-review");
 const transcriptMatchesElement = document.querySelector("#transcript-matches");
 const transcriptStorageConsent = document.querySelector("#transcript-storage-consent");
@@ -45,16 +64,15 @@ const deletePlanButton = document.querySelector("#delete-plan-button");
 const signOutButton = document.querySelector("#sign-out-button");
 const planStorageLabel = document.querySelector("#plan-storage-label");
 const accountAccess = document.querySelector(".planner-account-access");
-const planOptionPicker = document.querySelector("#plan-option-picker");
-const planOptionComparison = document.querySelector("#plan-option-comparison");
-const planOptionName = document.querySelector("#plan-option-name");
-const savePlanOptionButton = document.querySelector("#save-plan-option");
-const updatePlanOptionButton = document.querySelector("#update-plan-option");
-const loadPlanOptionButton = document.querySelector("#load-plan-option");
-const deletePlanOptionButton = document.querySelector("#delete-plan-option");
-const planFocusSelect = document.querySelector("#plan-focus");
-const planRigorGoalSelect = document.querySelector("#plan-rigor-goal");
-const planGoalSummary = document.querySelector("#plan-goal-summary");
+const ACCOUNT_BACKUP_KEY = "pascack-planner-device-draft-v1";
+const coursePickerDialog = document.querySelector("#course-picker-dialog");
+const coursePickerSlotLabel = document.querySelector("#course-picker-slot-label");
+const coursePickerSearch = document.querySelector("#course-picker-search");
+const coursePickerSearchResults = document.querySelector("#course-picker-search-results");
+const coursePickerSelect = document.querySelector("#course-picker-select");
+const customCourseField = document.querySelector("#custom-course-field");
+const customCourseTitle = document.querySelector("#custom-course-title");
+const coursePickerError = document.querySelector("#course-picker-error");
 
 const catalogCourses = (window.PASCACK_PROGRAMS || []).flatMap((program) =>
     program.courses.map((course, index) => ({
@@ -69,9 +87,27 @@ const catalogCourses = (window.PASCACK_PROGRAMS || []).flatMap((program) =>
     id: "pascack-period",
     title: "Pascack Period",
     subjectId: "pascack-period",
-    subject: "Free period"
+    subject: "Free period",
+    grades: "",
+    prerequisite: ""
 });
 const coursesById = new Map(catalogCourses.map((course) => [course.id, course]));
+const TRANSCRIPT_COURSE_ALIASES = new Map([
+    ["Advanced Placement Literature and Composition", ["AP English Literature and Composition"]],
+    ["Advanced Placement Language and Composition", ["AP Eng Lang/Com"]],
+    ["Advanced Placement U.S. History I & II", ["AP US History II"]],
+    ["Advanced Topics in Computer Science (Honors)", ["Advanced Topics in Computer Science (H)"]]
+]);
+const HEALTH_PE_COURSE_IDS = new Set(["health-physical-education:0", "health-physical-education:1", "health-pe"]);
+const HEALTH_PE_COMBINED_COURSE = {
+    id: "health-pe",
+    title: "Health & Physical Education",
+    subjectId: "health-physical-education",
+    subject: "Health & Physical Education",
+    grades: "9, 10, 11, 12",
+    prerequisite: ""
+};
+coursesById.set(HEALTH_PE_COMBINED_COURSE.id, HEALTH_PE_COMBINED_COURSE);
 
 let supabaseClient;
 let signedInUser;
@@ -85,6 +121,10 @@ let transcriptPath = null;
 let pendingTranscriptFile = null;
 let transcriptMatches = [];
 let planDirty = false;
+let planRevision = 0;
+let autosaveTimer = null;
+let saveQueue = Promise.resolve();
+let activeCoursePicker = null;
 const historyEditGrades = new Set();
 
 function setStatus(element, message, isError = false) {
@@ -218,6 +258,9 @@ function courseAliases(course) {
     for (const part of course.title.split(/[\/,]/)) {
         if (part.trim().length >= 8) aliases.add(part.trim());
     }
+    for (const alias of TRANSCRIPT_COURSE_ALIASES.get(course.title) || []) {
+        aliases.add(alias);
+    }
     return [...aliases]
         .map(normalizeText)
         .filter((alias) => alias.length >= 5)
@@ -240,6 +283,8 @@ async function extractTextFromPdf(file) {
         }
 
         const lines = [];
+        const rawLines = [];
+        let activeGrade = null;
         for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
             const page = await pdf.getPage(pageNumber);
             const content = await page.getTextContent();
@@ -248,7 +293,8 @@ async function extractTextFromPdf(file) {
                 .map((item) => ({
                     text: item.str,
                     x: item.transform[4],
-                    y: item.transform[5]
+                    y: item.transform[5],
+                    width: item.width
                 }))
                 .sort((left, right) => right.y - left.y || left.x - right.x);
             const pageLines = [];
@@ -260,62 +306,304 @@ async function extractTextFromPdf(file) {
                 }
                 line.items.push(item);
             }
-            let activeGrade = null;
             for (const line of pageLines) {
                 line.items.sort((left, right) => left.x - right.x);
+            }
+            const quadrantLayout = findGradeQuadrants(pageLines);
+            const columnLayout = quadrantLayout ? null : findGradeColumns(pageLines);
+            for (const [lineIndex, line] of pageLines.entries()) {
                 const text = line.items.map((item) => item.text).join(" ").trim();
+                rawLines.push(text);
                 const explicitGrade = gradeFromText(text);
-                if (explicitGrade) activeGrade = explicitGrade;
-                lines.push({ text, grade: explicitGrade || activeGrade, pageNumber });
+                if (!quadrantLayout && explicitGrade) activeGrade = explicitGrade;
+
+                if (quadrantLayout) {
+                    const textByGrade = new Map();
+                    for (const item of line.items) {
+                        const itemText = stripGradeLabels(item.text);
+                        if (!itemText) continue;
+                        const width = Number.isFinite(item.width) && item.width > 0
+                            ? item.width
+                            : item.text.length * 5;
+                        const grade = gradeAtQuadrant(item.x + width / 2, line.y, quadrantLayout);
+                        if (!textByGrade.has(grade)) textByGrade.set(grade, []);
+                        textByGrade.get(grade).push(itemText);
+                    }
+                    for (const [grade, parts] of textByGrade) {
+                        lines.push({ text: parts.join(" ").trim(), grade, pageNumber });
+                    }
+                } else if (columnLayout && lineIndex !== columnLayout.lineIndex) {
+                    const textByGrade = new Map();
+                    for (const item of line.items) {
+                        const itemText = stripGradeLabels(item.text);
+                        if (!itemText) continue;
+                        const width = Number.isFinite(item.width) && item.width > 0
+                            ? item.width
+                            : item.text.length * 5;
+                        const grade = gradeAtColumn(item.x + width / 2, columnLayout.columns);
+                        if (!textByGrade.has(grade)) textByGrade.set(grade, []);
+                        textByGrade.get(grade).push(itemText);
+                    }
+                    for (const [grade, parts] of textByGrade) {
+                        lines.push({ text: parts.join(" ").trim(), grade, pageNumber });
+                    }
+                } else {
+                    const cleanText = stripGradeLabels(text);
+                    if (cleanText || explicitGrade) {
+                        lines.push({ text: cleanText, grade: explicitGrade || activeGrade, pageNumber });
+                    }
+                }
             }
         }
-        return { lines, text: lines.map((line) => line.text).join(" ") };
+        return { lines, text: rawLines.join(" ") };
     } finally {
         await pdf.destroy();
     }
 }
 
+function gradeHeaderMatches(text) {
+    const pattern = /\b(freshman|freshmen|sophomore|sophomores|junior|juniors|senior|seniors)\b|\b(?:grade|gr\.?|year)\s*[:#-]?\s*(0?[9]|1[0-2])(?:st|nd|rd|th)?\b|\b(0?[9]|1[0-2])(?:st|nd|rd|th)?\s+grade\b/gi;
+    const gradeByName = {
+        freshman: 9,
+        freshmen: 9,
+        sophomore: 10,
+        sophomores: 10,
+        junior: 11,
+        juniors: 11,
+        senior: 12,
+        seniors: 12
+    };
+    return [...text.matchAll(pattern)].map((match) => ({
+        grade: gradeByName[match[1]?.toLocaleLowerCase()] || Number(match[2] || match[3]),
+        index: match.index,
+        length: match[0].length
+    }));
+}
+
 function gradeFromText(text) {
-    const namedGrade = text.match(/\b(freshman|sophomore|junior|senior)\b/i);
-    if (namedGrade) {
-        return {
-            freshman: 9,
-            sophomore: 10,
-            junior: 11,
-            senior: 12
-        }[namedGrade[1].toLocaleLowerCase()];
+    const grades = new Set(gradeHeaderMatches(text).map((header) => header.grade));
+    return grades.size === 1 ? [...grades][0] : null;
+}
+
+function stripGradeLabels(text) {
+    const labels = gradeHeaderMatches(text);
+    for (const { index, length } of labels.reverse()) {
+        text = `${text.slice(0, index)} ${text.slice(index + length)}`;
+    }
+    return text.replace(/\s+/g, " ").trim();
+}
+
+function gradeHeaderPositions(line, lineIndex) {
+    let text = "";
+    const itemRanges = [];
+    for (const item of line.items) {
+        if (text) text += " ";
+        const start = text.length;
+        text += item.text;
+        itemRanges.push({ item, start, end: text.length });
     }
 
-    const gradeMatch = text.match(/\b(?:grade|gr\.?|year)\s*[:#-]?\s*(0?[9]|1[0-2])(?:th)?\b/i);
-    return gradeMatch ? Number(gradeMatch[1]) : null;
+    return gradeHeaderMatches(text).map((header) => {
+        const centerIndex = header.index + header.length / 2;
+        const range = itemRanges.find(({ start, end }) => centerIndex >= start && centerIndex <= end)
+            || itemRanges.reduce((closest, candidate) => {
+                const candidateDistance = Math.min(
+                    Math.abs(centerIndex - candidate.start),
+                    Math.abs(centerIndex - candidate.end)
+                );
+                const closestDistance = Math.min(
+                    Math.abs(centerIndex - closest.start),
+                    Math.abs(centerIndex - closest.end)
+                );
+                return candidateDistance < closestDistance ? candidate : closest;
+            }, itemRanges[0]);
+        const width = Number.isFinite(range.item.width) && range.item.width > 0
+            ? range.item.width
+            : range.item.text.length * 5;
+        const fraction = Math.max(0, Math.min(1, (centerIndex - range.start) / range.item.text.length));
+        return {
+            grade: header.grade,
+            x: range.item.x + width * fraction,
+            y: line.y,
+            lineIndex
+        };
+    });
+}
+
+function findGradeQuadrants(pageLines) {
+    const positionsByGrade = new Map([9, 10, 11, 12].map((grade) => [grade, []]));
+    for (const [lineIndex, line] of pageLines.entries()) {
+        for (const position of gradeHeaderPositions(line, lineIndex)) {
+            const positions = positionsByGrade.get(position.grade);
+            if (!positions.some((candidate) =>
+                Math.abs(candidate.x - position.x) < 16 && Math.abs(candidate.y - position.y) < 12
+            )) {
+                positions.push(position);
+            }
+        }
+    }
+
+    if ([...positionsByGrade.values()].some((positions) => !positions.length)) return null;
+    const topmost = (grade) => positionsByGrade.get(grade).reduce((top, candidate) =>
+        candidate.y > top.y ? candidate : top
+    );
+    const bottommost = (grade) => positionsByGrade.get(grade).reduce((bottom, candidate) =>
+        candidate.y < bottom.y ? candidate : bottom
+    );
+    const grade9 = topmost(9);
+    const grade10 = topmost(10);
+    const grade11 = bottommost(11);
+    const grade12 = bottommost(12);
+    const leftCenter = (grade9.x + grade11.x) / 2;
+    const rightCenter = (grade10.x + grade12.x) / 2;
+    const topCenter = (grade9.y + grade10.y) / 2;
+    const bottomCenter = (grade11.y + grade12.y) / 2;
+    const xSplit = (leftCenter + rightCenter) / 2;
+    const ySplit = (topCenter + bottomCenter) / 2;
+
+    if (
+        rightCenter - leftCenter < 40
+        || topCenter - bottomCenter < 24
+        || grade9.x >= xSplit
+        || grade10.x <= xSplit
+        || grade11.x >= xSplit
+        || grade12.x <= xSplit
+        || grade9.y <= ySplit
+        || grade10.y <= ySplit
+        || grade11.y >= ySplit
+        || grade12.y >= ySplit
+    ) {
+        return null;
+    }
+    return { xSplit, ySplit };
+}
+
+function findGradeColumns(pageLines) {
+    let bestCandidate = null;
+    for (const [lineIndex, line] of pageLines.entries()) {
+        const headers = gradeHeaderPositions(line, lineIndex);
+        const uniqueHeaders = headers.filter((header, index) => !headers.slice(0, index).some((candidate) =>
+            candidate.grade === header.grade && Math.abs(candidate.x - header.x) < 16
+        ));
+        const distinctGrades = new Set(uniqueHeaders.map((header) => header.grade)).size;
+        if (distinctGrades < 2) continue;
+        if (!bestCandidate || distinctGrades > bestCandidate.distinctGrades) {
+            bestCandidate = { columns: uniqueHeaders.sort((left, right) => left.x - right.x), distinctGrades, lineIndex };
+        }
+    }
+    return bestCandidate;
+}
+
+function gradeAtQuadrant(x, y, { xSplit, ySplit }) {
+    if (y >= ySplit) return x < xSplit ? 9 : 10;
+    return x < xSplit ? 11 : 12;
+}
+
+function gradeAtColumn(x, columns) {
+    for (let index = 0; index < columns.length - 1; index += 1) {
+        const boundary = (columns[index].x + columns[index + 1].x) / 2;
+        if (x < boundary) return columns[index].grade;
+    }
+    return columns[columns.length - 1].grade;
+}
+
+function findCoursesInLine(text) {
+    const candidates = [];
+    for (const course of catalogCourses) {
+        for (const alias of courseAliases(course)) {
+            let start = text.indexOf(alias);
+            while (start !== -1) {
+                candidates.push({ course, start, end: start + alias.length });
+                start = text.indexOf(alias, start + alias.length);
+            }
+        }
+    }
+
+    candidates.sort((left, right) => left.start - right.start || right.end - left.end);
+    const selected = [];
+    for (const candidate of candidates) {
+        if (!selected.some((match) => candidate.start < match.end && match.start < candidate.end)) {
+            selected.push(candidate);
+        }
+    }
+    return selected.map(({ course }) => course);
+}
+
+function inferTranscriptGrade(lines, targetIndex) {
+    const targetPage = lines[targetIndex].pageNumber;
+    const labeledLines = lines
+        .map((line, index) => ({ line, index }))
+        .filter(({ line }) => Number.isInteger(line.grade));
+    const samePage = labeledLines.filter(({ line }) => line.pageNumber === targetPage);
+    const candidates = samePage.length ? samePage : labeledLines;
+    if (!candidates.length) return null;
+    candidates.sort((left, right) =>
+        Math.abs(left.index - targetIndex) - Math.abs(right.index - targetIndex)
+        || Number(left.index > targetIndex) - Number(right.index > targetIndex)
+    );
+    return candidates[0].line.grade;
+}
+
+function findTranscriptCourseRows(lines) {
+    const activeTables = new Set();
+    const rows = [];
+    for (const [lineIndex, line] of lines.entries()) {
+        const text = String(line.text || "").trim();
+        const normalizedText = normalizeText(text);
+        const grade = Number.isInteger(line.grade) ? line.grade : inferTranscriptGrade(lines, lineIndex);
+        const tableKey = `${line.pageNumber ?? "unknown"}:${grade ?? "unknown"}`;
+
+        if (/\bcourse title\b/.test(normalizedText)) {
+            activeTables.add(tableKey);
+            continue;
+        }
+        if (activeTables.has(tableKey) && /\b(academic g p a|total credits)\b/.test(normalizedText)) {
+            activeTables.delete(tableKey);
+            continue;
+        }
+        if (activeTables.has(tableKey) && text) rows.push({ line, lineIndex });
+    }
+    return rows;
+}
+
+function cleanTranscriptCourseTitle(text) {
+    return String(text)
+        .replace(/\b\d+\.\d{3}\b/g, " ")
+        .replace(/^\s*[A-F][+-]?\s+/i, " ")
+        .replace(/\s+[A-F][+-]?\s*$/i, " ")
+        .replace(/\s+/g, " ")
+        .trim();
 }
 
 function findTranscriptMatches(lines) {
-    const normalizedLines = lines.map((line) => ({
-        text: normalizeText(line.text),
-        grade: line.grade
-    })).filter((line) => line.text);
     const matchesByCourseAndGrade = new Map();
+    const courseRows = findTranscriptCourseRows(lines);
+    const sourceLines = courseRows.length
+        ? courseRows
+        : lines.map((line, lineIndex) => ({ line, lineIndex }));
 
-    for (const line of normalizedLines) {
-        let bestMatch = null;
-        let bestAliasLength = 0;
-        for (const course of catalogCourses) {
-            for (const alias of courseAliases(course)) {
-                if (alias.length > bestAliasLength && line.text.includes(alias)) {
-                    bestMatch = course;
-                    bestAliasLength = alias.length;
-                }
-            }
+    for (const { line, lineIndex } of sourceLines) {
+        const rawText = String(line.text || "").trim();
+        const text = normalizeText(rawText);
+        if (!text) continue;
+        const detectedGrade = Number.isInteger(line.grade) ? line.grade : inferTranscriptGrade(lines, lineIndex);
+        const gradeWasInferred = !Number.isInteger(line.grade);
+        const grade = Number.isInteger(detectedGrade) ? detectedGrade : currentGrade;
+        const courses = findCoursesInLine(text);
+        let entries = courses.map((course) => ({ course, customTitle: "" }));
+        if (!courses.length && courseRows.length) {
+            entries = [{ course: null, customTitle: cleanTranscriptCourseTitle(rawText) }];
         }
-        if (bestMatch) {
-            const grade = Number.isInteger(line.grade) ? line.grade : null;
-            const key = `${bestMatch.id}:${grade ?? "unknown"}`;
+        for (const { course, customTitle } of entries) {
+            if (!course && normalizeText(customTitle).length < 4) continue;
+            const key = `${course?.id || `custom:${normalizeText(customTitle)}`}:${grade}`;
             if (!matchesByCourseAndGrade.has(key)) {
                 matchesByCourseAndGrade.set(key, {
                     id: newId(),
-                    courseId: bestMatch.id,
-                    grade
+                    courseId: course?.id || "",
+                    customTitle,
+                    grade,
+                    gradeWasInferred
                 });
             }
         }
@@ -323,112 +611,472 @@ function findTranscriptMatches(lines) {
     return [...matchesByCourseAndGrade.values()];
 }
 
-function addCourseSelect(row, locked, slotNumber) {
-    const subjectSelect = document.createElement("select");
-    subjectSelect.className = "plan-subject-select";
-    subjectSelect.setAttribute("aria-label", `Subject for course slot ${slotNumber}, grade ${row.grade}`);
-    subjectSelect.disabled = locked;
-    const subjectPrompt = document.createElement("option");
-    subjectPrompt.value = "";
-    subjectPrompt.textContent = "Choose a subject";
-    subjectSelect.append(subjectPrompt);
-    for (const program of window.PASCACK_PROGRAMS || []) {
-        const option = document.createElement("option");
-        option.value = program.id;
-        option.textContent = program.name;
-        subjectSelect.append(option);
-    }
-    const freePeriodOption = document.createElement("option");
-    freePeriodOption.value = "pascack-period";
-    freePeriodOption.textContent = "Free period";
-    subjectSelect.append(freePeriodOption);
+function courseLevel(course) {
+    const title = normalizeText(course.title);
+    if (/\bap\b/.test(title)) return "ap";
+    if (/\bhonors?\b/.test(title)) return "honors";
+    return "other";
+}
 
-    const suggestion = COURSE_SLOT_SUGGESTIONS[slotNumber - 1] || "";
-    const suggestedSubject = {
-        Math: "mathematics",
-        English: "english",
-        History: "social-studies",
-        Science: "science",
-        "Gym / Health": "health-physical-education"
-    }[suggestion];
-    const currentCourse = coursesById.get(row.courseId);
-    const subjectId = currentCourse?.subjectId || row.subjectId || suggestedSubject || "";
-    if ([...subjectSelect.options].some((option) => option.value === subjectId)) {
-        subjectSelect.value = subjectId;
-    }
+function populateCourseOptions(select, courses, currentCourse = null) {
+    select.replaceChildren();
+function courseTitleForRow(row) {
+    return coursesById.get(row.courseId)?.title || row.customTitle || "";
+}
 
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", `Course slot ${slotNumber} for grade ${row.grade}`);
-    select.disabled = locked;
-    const populateCourses = (selectedValue = "") => {
-        select.replaceChildren();
-        const prompt = document.createElement("option");
-        prompt.value = "";
-        const selectedProgram = (window.PASCACK_PROGRAMS || []).find((item) => item.id === subjectSelect.value);
-        prompt.textContent = selectedProgram ? `Choose a ${selectedProgram.name} course` : "Choose a subject first";
-        select.append(prompt);
-        const courses = catalogCourses.filter((course) => course.subjectId === subjectSelect.value);
-        for (const course of courses) {
+function isSuggestedCourse(course, slotNumber) {
+    const suggestedSubject = COURSE_SLOT_SUGGESTED_SUBJECTS[slotNumber];
+    if (suggestedSubject && course.subjectId === suggestedSubject) return true;
+    if (slotNumber === 6 || slotNumber >= 7) return !CORE_COURSE_SUBJECTS.has(course.subjectId);
+    return false;
+}
+
+function appendCourseOptions(parent, courses) {
+    const groups = new Map();
+    for (const course of courses) {
+        if (!groups.has(course.subject)) groups.set(course.subject, []);
+        groups.get(course.subject).push(course);
+    }
+  
+    for (const [subject, subjectCourses] of groups) {
+        const group = document.createElement("optgroup");
+        group.label = subject;
+        for (const course of subjectCourses) {
             const option = document.createElement("option");
             option.value = course.id;
             option.textContent = course.title;
             select.append(option);
         }
-        const customOption = document.createElement("option");
-        customOption.value = "__custom";
-        customOption.textContent = "Other / custom course";
-        select.append(customOption);
-        select.value = [...select.options].some((option) => option.value === selectedValue) ? selectedValue : "";
-        select.disabled = locked || !subjectSelect.value;
-    };
+        parent.append(group);
+    }
+}
 
-    const customInput = document.createElement("input");
-    customInput.type = "text";
-    customInput.maxLength = 160;
-    customInput.placeholder = "Enter course title";
-    customInput.value = row.customTitle;
-    customInput.setAttribute("aria-label", `Custom course title for grade ${row.grade}, slot ${slotNumber}`);
-    customInput.hidden = !row.customTitle;
-    customInput.disabled = locked;
+function courseAvailableForGrade(course, grade) {
+    if (course.id === "pascack-period") return true;
+    return course.grades
+        .split(/\s*,\s*|\s+and\s+/i)
+        .includes(String(grade));
+}
 
-    populateCourses(row.customTitle ? "__custom" : row.courseId);
-    subjectSelect.addEventListener("change", () => {
-        const hadCourse = Boolean(row.courseId || row.customTitle);
-        row.courseId = "";
-        row.customTitle = "";
-        row.subjectId = subjectSelect.value;
-        customInput.value = "";
-        customInput.hidden = true;
-        populateCourses();
-        if (hadCourse) {
-            renderPlan();
-            setDirty();
-        }
+function courseCanBeRepeated(course) {
+    if (/\bfinancial literacy\b/i.test(course.title)) return false;
+    if (/\b(?:I|II|III|IV|V)\b/i.test(course.title)) return false;
+    if (course.id === "pascack-period" || course.id === HEALTH_PE_COMBINED_COURSE.id) return true;
+    if (course.subjectId === "health-physical-education" && course.title === "Physical Education") return true;
+    if (course.subjectId === "music" && /\b(choir|band|orchestra|ensemble)\b/i.test(course.title)) return true;
+    return course.subjectId === "art" && !/advanced placement/i.test(course.title);
+}
+
+function courseLevelKey(course) {
+    const title = course.title
+        .replace(/\bhonors\b/gi, "")
+        .replace(/\badvanced placement\b/gi, "")
+        .replace(/\bAP\b/gi, "")
+        .replace(/\b(?:enhanced|college prep|college-prep)\b/gi, "")
+        .replace(/[()]/g, " ")
+        .replace(/[^a-z0-9]+/gi, " ")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLocaleLowerCase();
+    return `${course.subjectId}:${title}`;
+}
+
+function coursesShareLevel(course, plannedCourse) {
+    const planned = coursesById.get(plannedCourse.courseId);
+    return Boolean(planned && planned.subjectId === course.subjectId && courseLevelKey(planned) === courseLevelKey(course));
+}
+
+function coursesShareHealthAndPeSlot(course, plannedCourse) {
+    const planned = coursesById.get(plannedCourse.courseId);
+    return Boolean(
+        planned
+        && HEALTH_PE_COURSE_IDS.has(course.id)
+        && HEALTH_PE_COURSE_IDS.has(planned.id)
+        && course.id !== planned.id
+    );
+}
+
+function courseSelectableForRow(course, currentRow) {
+    return !planCourses.some((plannedCourse) => {
+        if (plannedCourse.id === currentRow.id || !plannedCourse.courseId) return false;
+        const sameGrade = plannedCourse.grade === currentRow.grade;
+        const earlierGrade = plannedCourse.grade < currentRow.grade;
+        if (!sameGrade && !earlierGrade) return false;
+        const sameCourseOrLevel = plannedCourse.courseId === course.id || coursesShareLevel(course, plannedCourse);
+        const healthAndPeSameYear = sameGrade && coursesShareHealthAndPeSlot(course, plannedCourse);
+        return healthAndPeSameYear || (sameCourseOrLevel && (sameGrade || !courseCanBeRepeated(course)));
     });
-    select.addEventListener("change", () => {
-        row.courseId = select.value === "__custom" ? "" : select.value;
-        row.customTitle = select.value === "__custom" ? row.customTitle : "";
-        row.subjectId = subjectSelect.value;
-        customInput.hidden = select.value !== "__custom";
-        if (select.value !== "__custom") {
-            if (!planCourses.includes(row) && row.courseId) planCourses.push(row);
-            renderPlan();
-            setDirty();
-            return;
-        }
-        setDirty();
-    });
-    customInput.addEventListener("input", () => {
-        row.customTitle = customInput.value;
-        row.subjectId = subjectSelect.value;
-        if (row.customTitle.trim() && !planCourses.includes(row)) planCourses.push(row);
-        setDirty();
-    });
+}
+
+function renderCoursePickerOptions(row, slotNumber) {
+    coursePickerSelect.replaceChildren();
+    const suggestion = COURSE_SLOT_SUGGESTIONS[slotNumber - 1] || "Elective or other";
+    const allDropdownCourses = catalogCourses
+        .filter((course) => !HEALTH_PE_COURSE_IDS.has(course.id))
+        .concat(HEALTH_PE_COMBINED_COURSE);
+    const selectableCourses = allDropdownCourses.filter((course) =>
+        courseAvailableForGrade(course, row.grade) && courseSelectableForRow(course, row)
+    );
+    const suggestedCourses = selectableCourses.filter((course) => isSuggestedCourse(course, slotNumber));
+    const suggestedGroup = document.createElement("optgroup");
+    suggestedGroup.label = `Suggested: ${suggestion}`;
+    for (const course of suggestedCourses) {
+        const option = document.createElement("option");
+        option.value = course.id;
+        option.textContent = course.title;
+        suggestedGroup.append(option);
+    }
+    if (!suggestedCourses.length) {
+        const option = document.createElement("option");
+        option.disabled = true;
+        option.textContent = `No suggested courses available for Grade ${row.grade}`;
+        suggestedGroup.append(option);
+    }
+    coursePickerSelect.append(suggestedGroup);
+    appendCourseOptions(
+        coursePickerSelect,
+        selectableCourses.filter((course) => !isSuggestedCourse(course, slotNumber))
+    );
+
+    if (currentCourse && !courses.some((course) => course.id === currentCourse.id)) {
+        const group = document.createElement("optgroup");
+        group.label = "Current selection";
+        const option = document.createElement("option");
+        option.value = currentCourse.id;
+        option.textContent = currentCourse.title;
+        group.append(option);
+        select.append(group);
+    }
+
+    const customOption = document.createElement("option");
+    customOption.value = "__custom";
+    customOption.textContent = "Other / custom course";
+    select.append(customOption);
+}
+
+function addCourseSelect(row, locked, onCourseChange) {
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `Course for grade ${row.grade}`);
+    select.disabled = locked;
 
     const field = document.createElement("div");
     field.className = "sheet-course-field";
-    field.append(select, customInput);
-    return { courseField: field, subjectSelect };
+    const newCourse = !row.courseId && !row.customTitle;
+
+    if (newCourse) {
+        const searchLabel = document.createElement("label");
+        searchLabel.className = "sheet-course-filter-field";
+        searchLabel.textContent = "Search courses";
+        const searchInput = document.createElement("input");
+        searchInput.type = "search";
+        searchInput.placeholder = "Course title or subject";
+        searchInput.setAttribute("aria-label", `Search courses for grade ${row.grade}`);
+        searchInput.disabled = locked;
+        searchLabel.append(searchInput);
+        field.append(searchLabel);
+
+        const filters = document.createElement("div");
+        filters.className = "sheet-course-filters";
+        const subjectLabel = document.createElement("label");
+        subjectLabel.className = "sheet-course-filter-field";
+        subjectLabel.textContent = "Subject";
+        const subjectFilter = document.createElement("select");
+        subjectFilter.setAttribute("aria-label", `Filter courses by subject for grade ${row.grade}`);
+        subjectFilter.disabled = locked;
+        const allSubjects = document.createElement("option");
+        allSubjects.value = "";
+        allSubjects.textContent = "All subjects";
+        subjectFilter.append(allSubjects);
+        for (const subject of new Set(catalogCourses.map((course) => course.subject))) {
+            const option = document.createElement("option");
+            option.value = subject;
+            option.textContent = subject;
+            subjectFilter.append(option);
+        }
+        subjectLabel.append(subjectFilter);
+
+        const levelLabel = document.createElement("label");
+        levelLabel.className = "sheet-course-filter-field";
+        levelLabel.textContent = "Course type";
+        const levelFilter = document.createElement("select");
+        levelFilter.setAttribute("aria-label", `Filter courses by level for grade ${row.grade}`);
+        levelFilter.disabled = locked;
+        for (const [value, label] of [
+            ["", "All levels"],
+            ["ap", "AP"],
+            ["honors", "Honors"],
+            ["other", "Other"]
+        ]) {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = label;
+            levelFilter.append(option);
+        }
+        levelLabel.append(levelFilter);
+        filters.append(subjectLabel, levelLabel);
+
+        const availabilityLabel = document.createElement("label");
+        availabilityLabel.className = "sheet-course-filter-field";
+        availabilityLabel.textContent = "Course grade availability";
+        const availabilityFilter = document.createElement("select");
+        availabilityFilter.setAttribute("aria-label", `Filter courses by grade availability for grade ${row.grade}`);
+        availabilityFilter.disabled = locked;
+        const anyGradeOption = document.createElement("option");
+        anyGradeOption.value = "";
+        anyGradeOption.textContent = "Any grade";
+        availabilityFilter.append(anyGradeOption);
+        for (let grade = 9; grade <= 12; grade += 1) {
+            const option = document.createElement("option");
+            option.value = String(grade);
+            option.textContent = `Available for Grade ${grade}`;
+            availabilityFilter.append(option);
+        }
+        availabilityFilter.value = String(row.grade);
+        availabilityLabel.append(availabilityFilter);
+        filters.append(availabilityLabel);
+
+        const resultsLabel = document.createElement("label");
+        resultsLabel.className = "sheet-course-filter-field";
+        resultsLabel.textContent = "Matching courses";
+        select.setAttribute("aria-label", `Matching courses for grade ${row.grade}`);
+        resultsLabel.append(select);
+        const resultsStatus = document.createElement("span");
+        resultsStatus.className = "sheet-course-search-status";
+        resultsStatus.setAttribute("role", "status");
+        resultsStatus.setAttribute("aria-live", "polite");
+        field.append(filters, resultsLabel, resultsStatus);
+
+        const updateResults = () => {
+            const query = normalizeText(searchInput.value);
+            const subject = subjectFilter.value;
+            const level = levelFilter.value;
+            const availableGrade = Number(availabilityFilter.value);
+            const filteredCourses = catalogCourses.filter((course) => {
+                const searchableText = normalizeText(`${course.title} ${course.subject} ${courseAliases(course).join(" ")}`);
+                const courseGrades = String(course.grades || "").match(/\d+/g)?.map(Number) || [];
+                return (!query || searchableText.includes(query))
+                    && (!subject || course.subject === subject)
+                    && (!level || courseLevel(course) === level)
+                    && (!availableGrade || !courseGrades.length || courseGrades.includes(availableGrade));
+            });
+            populateCourseOptions(select, filteredCourses, coursesById.get(row.courseId));
+            select.value = row.customTitle ? "__custom" : row.courseId;
+            resultsStatus.textContent = filteredCourses.length
+                ? `${filteredCourses.length} course${filteredCourses.length === 1 ? "" : "s"} found`
+                : "No courses found. Adjust your search or filters, or choose a custom course.";
+        };
+        searchInput.addEventListener("input", updateResults);
+        subjectFilter.addEventListener("change", updateResults);
+        levelFilter.addEventListener("change", updateResults);
+        availabilityFilter.addEventListener("change", updateResults);
+        updateResults();
+    } else {
+        populateCourseOptions(select, catalogCourses);
+        select.value = row.customTitle ? "__custom" : row.courseId;
+        field.append(select);
+    }
+
+    select.value = row.customTitle ? "__custom" : row.courseId;
+    select.addEventListener("change", () => {
+        row.courseId = select.value === "__custom" ? "" : select.value;
+        row.customTitle = select.value === "__custom" ? row.customTitle : "";
+        customInput.hidden = select.value !== "__custom";
+        onCourseChange();
+        setDirty();
+    });
+    coursePickerSelect.append(customOption);
+
+    const selectedValue = row.customTitle
+        ? "__custom"
+        : HEALTH_PE_COURSE_IDS.has(row.courseId)
+            ? HEALTH_PE_COMBINED_COURSE.id
+            : row.courseId;
+    if (selectedValue) coursePickerSelect.value = selectedValue;
+    else coursePickerSelect.selectedIndex = -1;
+    customCourseField.hidden = selectedValue !== "__custom";
+    customCourseTitle.value = row.customTitle || "";
+}
+
+function renderCoursePickerSearchResults() {
+    const query = coursePickerSearch.value.trim().toLocaleLowerCase();
+    coursePickerSearchResults.replaceChildren();
+    if (!query) {
+        coursePickerSearchResults.hidden = true;
+        return;
+    }
+
+    const matches = catalogCourses
+        .filter((course) =>
+            `${course.title} ${course.subject} ${course.grades} Grade ${course.grades} Grades ${course.grades} ${course.prerequisite}`
+                .toLocaleLowerCase()
+                .includes(query)
+        )
+        .concat(
+            "other / custom course".includes(query)
+                ? [{ id: "__custom", title: "Other / custom course", subject: "Custom course" }]
+                : []
+        );
+    coursePickerSearchResults.hidden = false;
+    if (!matches.length) {
+        const empty = document.createElement("p");
+        empty.className = "sheet-course-search-empty";
+        empty.textContent = "No matching courses. The dropdown only lists courses available for this grade.";
+        coursePickerSearchResults.append(empty);
+        return;
+    }
+
+    field.append(customInput);
+    return field;
+}
+
+function scheduleAutosave() {
+    if (!signedInUser) return;
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = window.setTimeout(() => {
+        autosaveTimer = null;
+        void savePlan();
+    }, AUTOSAVE_DELAY_MS);
+}
+
+function setDirty(message = "Changes will save automatically…") {
+    planDirty = true;
+    planRevision += 1;
+    setStatus(planStatus, message);
+    scheduleAutosave();
+    for (const course of matches.slice(0, 10)) {
+        const result = document.createElement("button");
+        result.type = "button";
+        result.className = "sheet-course-search-result";
+        result.textContent = `${course.title} · ${course.subject}`;
+        result.addEventListener("click", () => {
+            if (![...coursePickerSelect.options].some((option) => option.value === course.id)) {
+                let searchGroup = [...coursePickerSelect.querySelectorAll("optgroup")]
+                    .find((group) => group.label === "Selected from search");
+                if (!searchGroup) {
+                    searchGroup = document.createElement("optgroup");
+                    searchGroup.label = "Selected from search";
+                    coursePickerSelect.append(searchGroup);
+                }
+                const option = document.createElement("option");
+                option.value = course.id;
+                option.textContent = `${course.title} · ${course.subject}`;
+                searchGroup.append(option);
+            }
+            coursePickerSelect.value = course.id;
+            coursePickerSelect.dispatchEvent(new Event("change"));
+            coursePickerSearchResults.hidden = true;
+        });
+        coursePickerSearchResults.append(result);
+    }
+    if (matches.length > 10) {
+        const more = document.createElement("p");
+        more.className = "sheet-course-search-empty";
+        more.textContent = `Showing 10 of ${matches.length} matches. Refine your search to see more.`;
+        coursePickerSearchResults.append(more);
+    }
+}
+
+function addCourseSelect(row, locked, slotNumber, onCourseChange) {
+    const field = document.createElement("div");
+    field.className = "sheet-course-field";
+
+    const courseName = document.createElement("span");
+    courseName.className = "sheet-selected-course-name";
+    courseName.textContent = courseTitleForRow(row) || "No course selected";
+
+    const chooseButton = document.createElement("button");
+    chooseButton.type = "button";
+    chooseButton.className = "sheet-course-picker-button";
+    chooseButton.textContent = courseTitleForRow(row) ? "Change course" : "Choose a course";
+    chooseButton.disabled = locked;
+    chooseButton.setAttribute("aria-label", `Choose a course for grade ${row.grade}, slot ${slotNumber}`);
+    chooseButton.addEventListener("click", () => {
+        activeCoursePicker = { row, onCourseChange, courseName, chooseButton };
+        coursePickerSlotLabel.textContent = `Grade ${row.grade} · Slot ${slotNumber} · Suggested: ${COURSE_SLOT_SUGGESTIONS[slotNumber - 1] || "Elective or other"}`;
+        coursePickerSearch.value = "";
+        coursePickerSearchResults.replaceChildren();
+        coursePickerSearchResults.hidden = true;
+        coursePickerError.textContent = "";
+        renderCoursePickerOptions(row, slotNumber);
+        coursePickerDialog.showModal();
+        coursePickerSearch.focus();
+    });
+
+    field.append(courseName);
+    if (!locked) field.append(chooseButton);
+    return field;
+}
+
+function closeCoursePicker() {
+    if (coursePickerDialog.open) coursePickerDialog.close();
+}
+
+function confirmCoursePicker() {
+    if (!activeCoursePicker) return;
+    const selectedValue = coursePickerSelect.value;
+    if (!selectedValue) {
+        coursePickerError.textContent = "Choose a course from the dropdown or search results.";
+        return;
+    }
+
+    const { row, onCourseChange, courseName, chooseButton } = activeCoursePicker;
+    if (selectedValue === "__custom") {
+        const title = customCourseTitle.value.trim();
+        if (!title) {
+            coursePickerError.textContent = "Enter a title for the custom course.";
+            customCourseTitle.focus();
+            return;
+        }
+        row.courseId = "";
+        row.customTitle = title.slice(0, 160);
+        row.subjectId = "other-programs";
+    } else {
+        const selectedCourse = coursesById.get(selectedValue);
+        if (!selectedCourse) {
+            coursePickerError.textContent = "That course is no longer available. Choose another course.";
+            return;
+        }
+        row.courseId = selectedValue;
+        row.customTitle = "";
+        row.subjectId = selectedCourse.subjectId;
+    }
+
+    if (!planCourses.includes(row)) planCourses.push(row);
+    courseName.textContent = courseTitleForRow(row);
+    chooseButton.textContent = "Change course";
+    onCourseChange();
+    setDirty();
+    closeCoursePicker();
+}
+
+function setupCoursePicker() {
+    document.querySelector("#close-course-picker").addEventListener("click", closeCoursePicker);
+    document.querySelector("#cancel-course-picker").addEventListener("click", closeCoursePicker);
+    document.querySelector("#confirm-course-picker").addEventListener("click", confirmCoursePicker);
+    coursePickerSelect.addEventListener("change", () => {
+        customCourseField.hidden = coursePickerSelect.value !== "__custom";
+        coursePickerError.textContent = "";
+        if (coursePickerSelect.value === "__custom") customCourseTitle.focus();
+    });
+    coursePickerSearch.addEventListener("input", renderCoursePickerSearchResults);
+    coursePickerSearch.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            const firstResult = coursePickerSearchResults.querySelector(".sheet-course-search-result");
+            if (firstResult) {
+                event.preventDefault();
+                firstResult.click();
+            }
+        } else if (event.key === "Escape") {
+            coursePickerSearch.value = "";
+            renderCoursePickerSearchResults();
+        }
+    });
+    customCourseTitle.addEventListener("input", () => {
+        coursePickerError.textContent = "";
+    });
+    coursePickerDialog.addEventListener("close", () => {
+        activeCoursePicker = null;
+    });
 }
 
 function populateCourseOptions(subjectSelect, courseSelect) {
@@ -892,7 +1540,7 @@ function renderPlan() {
         heading.className = "year-plan-group-row";
         const headingCell = document.createElement("th");
         headingCell.scope = "rowgroup";
-        headingCell.colSpan = 5;
+        headingCell.colSpan = 4;
         headingCell.textContent = `Grade ${grade}`;
         const badge = document.createElement("span");
         badge.className = `year-plan-badge${history ? " is-history" : ""}`;
@@ -916,6 +1564,14 @@ function renderPlan() {
         yearPlanGrid.append(heading);
 
         const coursesForYear = planCourses.filter((course) => course.grade === grade);
+        if (!coursesForYear.length) {
+            const emptyRow = document.createElement("tr");
+            const empty = document.createElement("td");
+            empty.className = "sheet-empty";
+            empty.textContent = history ? "No courses added for this year yet." : "Add courses to start planning.";
+            empty.colSpan = 4;
+            emptyRow.append(empty);
+            yearPlanGrid.append(emptyRow);
         const regularCourses = coursesForYear.filter((course) => !course.extraSlot);
         const extraSlots = coursesForYear.filter((course) => course.extraSlot);
         const slotsForYear = [...regularCourses];
@@ -942,6 +1598,17 @@ function renderPlan() {
             subjectCell.append(coursePicker.subjectSelect);
             courseCell.append(coursePicker.courseField);
             const catalogCourse = coursesById.get(course.courseId);
+            subjectCell.textContent = catalogCourse?.subject || (course.customTitle ? "Custom course" : "—");
+            courseCell.append(addCourseSelect(course, locked, index + 1, () => {
+                if (!planCourses.includes(course) && (course.courseId || course.customTitle)) {
+                    planCourses.push(course);
+                }
+                const selectedCourse = coursesById.get(course.courseId);
+                subjectCell.textContent = selectedCourse?.subject || (course.customTitle ? "Custom course" : "—");
+                gradeSelect.disabled = locked;
+                gradeSelect.setAttribute("aria-label", `Grade for ${selectedCourse?.title || course.customTitle || "course"}`);
+                source.textContent = course.source === "transcript" ? "Transcript match" : "Planned";
+            }));
 
             const gradeCell = document.createElement("td");
             const gradeSelect = document.createElement("select");
@@ -957,6 +1624,7 @@ function renderPlan() {
             gradeSelect.value = String(grade);
             gradeSelect.addEventListener("change", () => {
                 course.grade = Number(gradeSelect.value);
+                course.gradeWasInferred = false;
                 renderPlan();
                 setDirty();
             });
@@ -1107,46 +1775,46 @@ function renderTranscriptMatches() {
         const row = document.createElement("div");
         row.className = "transcript-match-row";
 
-        const courseSelect = document.createElement("select");
-        courseSelect.setAttribute("aria-label", "Matched transcript course");
-        const groupedCourses = new Map();
-        for (const course of catalogCourses) {
-            if (!groupedCourses.has(course.subject)) groupedCourses.set(course.subject, []);
-            groupedCourses.get(course.subject).push(course);
-        }
-        for (const [subject, courses] of groupedCourses) {
-            const group = document.createElement("optgroup");
-            group.label = subject;
-            for (const course of courses) {
-                const option = document.createElement("option");
-                option.value = course.id;
-                option.textContent = course.title;
-                group.append(option);
+        let courseControl;
+        if (match.courseId) {
+            const courseSelect = document.createElement("select");
+            courseSelect.setAttribute("aria-label", "Matched transcript course");
+            const groupedCourses = new Map();
+            for (const course of catalogCourses) {
+                if (!groupedCourses.has(course.subject)) groupedCourses.set(course.subject, []);
+                groupedCourses.get(course.subject).push(course);
             }
-            courseSelect.append(group);
+            for (const [subject, courses] of groupedCourses) {
+                const group = document.createElement("optgroup");
+                group.label = subject;
+                for (const course of courses) {
+                    const option = document.createElement("option");
+                    option.value = course.id;
+                    option.textContent = course.title;
+                    group.append(option);
+                }
+                courseSelect.append(group);
+            }
+            courseSelect.value = match.courseId;
+            courseSelect.addEventListener("change", () => {
+                match.courseId = courseSelect.value;
+            });
+            courseControl = courseSelect;
+        } else {
+            const customTitleInput = document.createElement("input");
+            customTitleInput.type = "text";
+            customTitleInput.maxLength = 160;
+            customTitleInput.value = match.customTitle;
+            customTitleInput.setAttribute("aria-label", "Unmatched transcript course title");
+            customTitleInput.addEventListener("input", () => {
+                match.customTitle = customTitleInput.value;
+            });
+            courseControl = customTitleInput;
         }
-        courseSelect.value = match.courseId;
-        courseSelect.addEventListener("change", () => {
-            match.courseId = courseSelect.value;
-        });
 
-        const gradeSelect = document.createElement("select");
-        gradeSelect.setAttribute("aria-label", `Grade for ${coursesById.get(match.courseId)?.title || "matched course"}`);
-        for (let grade = 9; grade <= 12; grade += 1) {
-            const option = document.createElement("option");
-            option.value = String(grade);
-            option.textContent = `Grade ${grade}`;
-            gradeSelect.append(option);
-        }
-        const gradePrompt = document.createElement("option");
-        gradePrompt.value = "";
-        gradePrompt.textContent = "Select grade";
-        gradeSelect.prepend(gradePrompt);
-        gradeSelect.value = match.grade ? String(match.grade) : "";
-        gradeSelect.addEventListener("change", () => {
-            match.grade = Number(gradeSelect.value);
-            gradeSelect.setAttribute("aria-label", `Grade for ${coursesById.get(match.courseId)?.title || "matched course"}`);
-        });
+        const gradeLabel = document.createElement("span");
+        gradeLabel.className = "sheet-source";
+        gradeLabel.textContent = `Grade ${match.grade}${match.gradeWasInferred ? " (estimated)" : ""}`;
 
         const removeButton = document.createElement("button");
         removeButton.className = "sheet-remove";
@@ -1158,25 +1826,56 @@ function renderTranscriptMatches() {
             renderTranscriptMatches();
         });
 
-        row.append(courseSelect, gradeSelect, removeButton);
+        row.append(courseControl, gradeLabel, removeButton);
         transcriptMatchesElement.append(row);
     }
 }
 
+function updateSavedTranscriptState() {
+    downloadSavedTranscriptButton.hidden = !transcriptPath;
+    const transcriptCourses = planCourses.filter((course) => course.source === "transcript");
+    const estimatedCount = transcriptCourses.filter((course) => course.gradeWasInferred).length;
+    const messages = [];
+    if (transcriptPath) messages.push("A transcript PDF is saved privately with this account.");
+    if (transcriptCourses.length) {
+        messages.push(`${transcriptCourses.length} transcript course${transcriptCourses.length === 1 ? "" : "s"} are saved in your four-year plan.`);
+    }
+    if (estimatedCount) {
+        messages.push(`${estimatedCount} grade${estimatedCount === 1 ? " is" : "s are"} estimated.`);
+        if (!transcriptPath) messages.push("Upload the original transcript again to correct these placements.");
+    }
+    setStatus(savedTranscriptStatus, messages.join(" "));
+}
+
 async function loadPlan() {
+    const user = signedInUser;
+    if (!user) return;
+
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    currentGrade = 9;
+    planCourses = [];
+    transcriptPath = null;
+    planDirty = false;
+    planRevision = 0;
+    currentGradeSelect.value = "9";
+    renderPlan();
+    updateSavedTranscriptState();
     setStatus(planStatus, "Loading your saved plan…");
     let response;
     try {
         response = await supabaseClient
             .from("student_plans")
-            .select("current_grade,courses,transcript_path,plan_options,active_plan_id,pathway_focus,rigor_goal")
-            .eq("user_id", signedInUser.id)
+            .select("current_grade,courses,transcript_path")
+            .eq("user_id", user.id)
             .maybeSingle();
     } catch (error) {
+        if (signedInUser?.id !== user.id) return;
         setStatus(planStatus, `Could not load your plan: ${error.message || "network request failed"}`, true);
         renderPlan();
         return;
     }
+    if (signedInUser?.id !== user.id) return;
     const { data, error } = response;
 
     if (error) {
@@ -1225,21 +1924,28 @@ async function loadPlan() {
     currentGradeSelect.value = String(currentGrade);
     quickGradeSelect.value = String(currentGrade);
     renderPlan();
+    updateSavedTranscriptState();
 }
 
-function showSignedInState(user) {
+async function showSignedInState(user) {
     signedInUser = user;
     accountAccess.hidden = true;
     signOutButton.hidden = false;
     deletePlanButton.hidden = false;
     planStorageLabel.textContent = "Signed in · save to sync your plan";
     document.querySelector("#signed-in-email").textContent = user.email || "Signed in";
-    loadPlan();
+    await loadPlan();
 }
 
 function showSignedOutState() {
-    let restoreError = "";
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = null;
     signedInUser = null;
+    plannerApp.hidden = true;
+    authPanel.hidden = false;
+    currentGrade = 9;
+    planCourses = [];
+    let restoreError = "";
     accountAccess.hidden = false;
     accountAccess.open = false;
     signOutButton.hidden = true;
@@ -1251,9 +1957,14 @@ function showSignedOutState() {
     pendingTranscriptFile = null;
     transcriptMatches = [];
     planDirty = false;
+    planRevision = 0;
     transcriptFileInput.value = "";
     transcriptStorageConsent.checked = false;
     transcriptReview.hidden = true;
+    setStatus(transcriptStatus, "");
+    currentGradeSelect.value = "9";
+    renderPlan();
+    updateSavedTranscriptState();
     try {
         const draft = StudentPlanner.schedulePlan();
         currentGrade = draft.currentGrade;
@@ -1275,7 +1986,7 @@ function showSignedOutState() {
 async function handleAuth(mode) {
     if (!authForm.reportValidity()) return;
     if (!supabaseClient) {
-        setStatus(authStatus, "Sign-in is not configured yet. Add the Supabase project URL and public anon key, then enable Google in Supabase Auth.", true);
+        setStatus(authStatus, "Sign-in is not configured yet. Add the Supabase project URL and public publishable/anon key, then enable Google in Supabase Auth.", true);
         return;
     }
 
@@ -1294,7 +2005,7 @@ async function handleAuth(mode) {
             });
             if (error) throw error;
             if (data.session) {
-                showSignedInState(data.user);
+                await showSignedInState(data.user);
                 setStatus(authStatus, "");
             } else {
                 setStatus(authStatus, "Account created. Check your email to confirm the address, then sign in.");
@@ -1302,7 +2013,7 @@ async function handleAuth(mode) {
         } else {
             const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) throw error;
-            showSignedInState(data.user);
+            await showSignedInState(data.user);
             setStatus(authStatus, "");
         }
     } catch (error) {
@@ -1364,7 +2075,14 @@ async function scanTranscript() {
         renderTranscriptMatches();
         transcriptReview.hidden = false;
         if (transcriptMatches.length) {
-            setStatus(transcriptStatus, `Found ${transcriptMatches.length} possible catalog matches. Check the course and grade for each one.`);
+            const detectedGrades = [...new Set(transcriptMatches.map((match) => match.grade).filter(Number.isInteger))]
+                .sort((left, right) => left - right);
+            const gradeSummary = detectedGrades.length ? ` in grades ${detectedGrades.join(", ")}` : "";
+            const estimatedCount = transcriptMatches.filter((match) => match.gradeWasInferred).length;
+            const estimateNote = estimatedCount
+                ? ` ${estimatedCount} grade${estimatedCount === 1 ? " was" : "s were"} estimated; review and adjust after importing.`
+                : "";
+            setStatus(transcriptStatus, `Found ${transcriptMatches.length} possible catalog matches${gradeSummary}. Check the courses.${estimateNote}`);
         } else {
             setStatus(transcriptStatus, "No catalog matches were found. You can still add courses manually and save the PDF with your plan.");
         }
@@ -1381,49 +2099,99 @@ function importTranscriptMatches() {
         setStatus(transcriptStatus, "Read a transcript PDF before importing matches.", true);
         return;
     }
-    if (transcriptMatches.some((match) => !Number.isInteger(match.grade))) {
-        setStatus(transcriptStatus, "Choose a grade for every match before importing it.", true);
+    if (transcriptMatches.some((match) => !match.courseId && !match.customTitle.trim())) {
+        setStatus(transcriptStatus, "Enter a title for every unmatched course before importing.", true);
         return;
     }
-
+    const updatedTranscriptRows = new Set();
     for (const match of transcriptMatches) {
-        const duplicate = planCourses.some((course) => course.courseId === match.courseId && course.grade === match.grade);
-        if (!duplicate) {
-            planCourses.push(createCourseRow({
-                grade: match.grade,
-                courseId: match.courseId,
-                source: "transcript"
-            }));
+        const exactMatch = planCourses.find((course) =>
+            course.grade === match.grade
+            && (match.courseId
+                ? course.courseId === match.courseId
+                : !course.courseId && normalizeText(course.customTitle) === normalizeText(match.customTitle))
+        );
+        if (exactMatch) {
+            if (exactMatch.source === "transcript") {
+                exactMatch.gradeWasInferred = match.gradeWasInferred;
+                updatedTranscriptRows.add(exactMatch.id);
+            }
+            continue;
         }
+        const previousTranscriptMatch = planCourses.find((course) =>
+            course.source === "transcript"
+            && (match.courseId
+                ? course.courseId === match.courseId
+                : !course.courseId && normalizeText(course.customTitle) === normalizeText(match.customTitle))
+            && !updatedTranscriptRows.has(course.id)
+        );
+        if (previousTranscriptMatch) {
+            previousTranscriptMatch.grade = match.grade;
+            previousTranscriptMatch.gradeWasInferred = match.gradeWasInferred;
+            updatedTranscriptRows.add(previousTranscriptMatch.id);
+            continue;
+        }
+        const newTranscriptRow = createCourseRow({
+            grade: match.grade,
+            courseId: match.courseId,
+            customTitle: match.customTitle,
+            source: "transcript",
+            gradeWasInferred: match.gradeWasInferred
+        });
+        planCourses.push(newTranscriptRow);
+        updatedTranscriptRows.add(newTranscriptRow.id);
     }
     renderPlan();
     transcriptReview.hidden = true;
-    setDirty("Transcript matches added. Save your plan to upload the PDF and keep these changes.");
+    setDirty("Transcript matches added or updated. Your plan saves automatically; click Save plan to upload the PDF.");
 }
 
-async function savePlan() {
+function savePlan({ uploadTranscript = false } = {}) {
     if (!signedInUser) {
         accountAccess.open = true;
         authPanel.focus();
         setStatus(planStatus, "Your draft is already saved on this device. Sign in if you want to save it across devices.");
         return;
     }
-    if (pendingTranscriptFile && !transcriptStorageConsent.checked) {
+    if (uploadTranscript && pendingTranscriptFile && !transcriptStorageConsent.checked) {
         setStatus(planStatus, "Confirm permission to store the transcript PDF before saving it.", true);
         transcriptStorageConsent.focus();
         return;
     }
 
-    let uploadedPath = null;
+    const user = signedInUser;
+    const operation = saveQueue.then(() => performSave(user, uploadTranscript));
+    saveQueue = operation.catch((error) => {
+        planDirty = true;
+        setStatus(planStatus, `Could not save your plan: ${error.message || "request failed"}`, true);
+    });
+    return saveQueue;
+}
+
+async function performSave(user, uploadTranscript) {
+    if (!signedInUser || signedInUser.id !== user.id) return;
+
+    const revisionAtSave = planRevision;
+    const gradeAtSave = currentGrade;
+    const coursesAtSave = planCourses.map(({ id, grade, courseId, customTitle, source, gradeWasInferred }) => ({
+        id,
+        grade,
+        courseId: courseId || null,
+        customTitle: customTitle || null,
+        source,
+        gradeWasInferred
+    }));
+    const fileToUpload = uploadTranscript ? pendingTranscriptFile : null;
     const previousPath = transcriptPath;
+    let uploadedPath = null;
     savePlanButton.disabled = true;
-    setStatus(planStatus, "Saving your plan…");
+    setStatus(planStatus, uploadTranscript ? "Saving your plan…" : "Saving changes to your account…");
     try {
-        if (pendingTranscriptFile) {
-            uploadedPath = `${signedInUser.id}/${newId()}.pdf`;
+        if (fileToUpload) {
+            uploadedPath = `${user.id}/${newId()}.pdf`;
             const { error } = await supabaseClient.storage
                 .from(TRANSCRIPT_BUCKET)
-                .upload(uploadedPath, pendingTranscriptFile, {
+                .upload(uploadedPath, fileToUpload, {
                     contentType: "application/pdf",
                     cacheControl: "0",
                     upsert: false
@@ -1463,10 +2231,13 @@ async function savePlan() {
         }
 
         transcriptPath = uploadedPath || previousPath;
-        pendingTranscriptFile = null;
-        transcriptFileInput.value = "";
-        planDirty = false;
-        if (uploadedPath) transcriptStorageConsent.checked = false;
+        if (fileToUpload && pendingTranscriptFile === fileToUpload) {
+            pendingTranscriptFile = null;
+            transcriptFileInput.value = "";
+            transcriptStorageConsent.checked = false;
+        }
+        updateSavedTranscriptState();
+        planDirty = planRevision !== revisionAtSave;
         if (uploadedPath && previousPath) {
             const { error: removeError } = await supabaseClient.storage.from(TRANSCRIPT_BUCKET).remove([previousPath]);
             if (removeError) {
@@ -1474,10 +2245,18 @@ async function savePlan() {
                 return;
             }
         }
-        setStatus(planStatus, uploadedPath || transcriptPath
-            ? "Plan saved. Your transcript PDF is stored in your private account folder."
-            : "Plan saved to your account and on this device.");
+        if (planDirty) {
+            setStatus(planStatus, "Saved. Newer changes are still being saved…");
+            scheduleAutosave();
+        } else if (uploadedPath) {
+            setStatus(planStatus, "Plan and transcript saved privately to your account.");
+        } else if (pendingTranscriptFile) {
+            setStatus(planStatus, "Plan saved. Click Save plan to upload the selected transcript PDF.");
+        } else {
+            setStatus(planStatus, "Changes saved to your account.");
+        }
     } catch (error) {
+        planDirty = true;
         setStatus(planStatus, error.message || "Could not save your plan.", true);
     } finally {
         savePlanButton.disabled = false;
@@ -1490,15 +2269,33 @@ function csvCell(value) {
     return `"${text.replace(/"/g, '""')}"`;
 }
 
+async function downloadSavedTranscript() {
+    if (!signedInUser || !transcriptPath) return;
+
+    downloadSavedTranscriptButton.disabled = true;
+    setStatus(savedTranscriptStatus, "Downloading saved transcript…");
+    try {
+        const { data, error } = await supabaseClient.storage
+            .from(TRANSCRIPT_BUCKET)
+            .download(transcriptPath);
+        if (error) throw new Error(`Could not download the transcript: ${error.message}`);
+
+        const url = URL.createObjectURL(data);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "pascack-transcript.pdf";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus(savedTranscriptStatus, "Your saved transcript was downloaded.");
+    } catch (error) {
+        setStatus(savedTranscriptStatus, error.message || "Could not download the transcript.", true);
+    } finally {
+        downloadSavedTranscriptButton.disabled = false;
+    }
+}
+
 function downloadCsv() {
-    const activeOption = savedPlanOptions.find((option) => option.id === currentPlanId);
-    const rows = [
-        ["Plan", activeOption?.name || "Current draft"],
-        ["Pathway focus", planFocusSelect.selectedOptions[0]?.textContent || "Keep options open"],
-        ["Course challenge goal", planRigorGoalSelect.selectedOptions[0]?.textContent || "Balanced course mix"],
-        [],
-        ["Grade", "Course", "Subject", "Status"]
-    ];
+    const rows = [["Grade", "Course", "Subject"]];
     for (let grade = 9; grade <= 12; grade += 1) {
         for (const course of planCourses.filter((item) => item.grade === grade && (item.courseId || item.customTitle))) {
             const catalogCourse = coursesById.get(course.courseId);
@@ -1523,6 +2320,9 @@ function downloadCsv() {
 async function deletePlan() {
     if (!signedInUser || !window.confirm("Delete your saved plan and its transcript PDF? This cannot be undone.")) return;
 
+    window.clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    await saveQueue;
     deletePlanButton.disabled = true;
     setStatus(planStatus, "Deleting your plan…");
     try {
@@ -1542,6 +2342,7 @@ async function deletePlan() {
         transcriptPath = null;
         pendingTranscriptFile = null;
         planDirty = false;
+        planRevision = 0;
         transcriptFileInput.value = "";
         transcriptStorageConsent.checked = false;
         currentGradeSelect.value = "9";
@@ -1550,6 +2351,7 @@ async function deletePlan() {
         StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
         localStorage.removeItem("pascack-planner-device-draft-v1");
         renderPlan();
+        updateSavedTranscriptState();
         setStatus(planStatus, "Your saved plan and transcript PDF were deleted.");
     } catch (error) {
         setStatus(planStatus, error.message || "Could not delete your plan.", true);
@@ -1559,6 +2361,7 @@ async function deletePlan() {
 }
 
 function initialize() {
+    setupCoursePicker();
     populateCourseOptions(quickSubjectSelect, quickCourseSelect);
     quickGradeSelect.value = String(currentGrade);
     quickStatusSelect.value = "current";
@@ -1585,6 +2388,30 @@ function initialize() {
     });
     signUpButton.addEventListener("click", () => handleAuth("signup"));
     googleSignInButton.addEventListener("click", handleGoogleSignIn);
+
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase?.createClient) {
+        setStatus(
+            authStatus,
+            "Sign-in is not configured yet. Add your Supabase project URL and public publishable/anon key, apply the SQL migration, and enable Google in Supabase Auth.",
+            true
+        );
+        return;
+    }
+
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    document.querySelector("#sign-out-button").addEventListener("click", async () => {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+        if (planDirty) await savePlan();
+        await saveQueue;
+        if (planDirty) return;
+        if (pendingTranscriptFile && !window.confirm("Sign out and discard the selected, not-yet-uploaded transcript PDF?")) return;
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) {
+            setStatus(planStatus, `Could not sign out: ${error.message}`, true);
+            return;
+        }
+        showSignedOutState();
     quickSubjectSelect.addEventListener("change", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
     quickCourseSearch.addEventListener("input", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
     planOptionPicker.addEventListener("change", renderPlanOptionControls);
@@ -1628,7 +2455,8 @@ function initialize() {
         setStatus(transcriptStatus, "");
     });
     document.querySelector("#import-matches-button").addEventListener("click", importTranscriptMatches);
-    savePlanButton.addEventListener("click", savePlan);
+    savePlanButton.addEventListener("click", () => savePlan({ uploadTranscript: true }));
+    downloadSavedTranscriptButton.addEventListener("click", downloadSavedTranscript);
     document.querySelector("#download-csv-button").addEventListener("click", downloadCsv);
     deletePlanButton.addEventListener("click", deletePlan);
     const openAccountForHash = () => {
