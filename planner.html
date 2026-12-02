@@ -161,7 +161,7 @@
     <main>
         <section class="program-hero" aria-labelledby="planner-title">
             <div class="program-hero-inner section-wrap">
-                <a class="back-link" href="./program-of-studies.html#program-of-studies"><span aria-hidden="true">←</span> Course guide</a>
+                <a class="back-link" href="./programs.html"><span aria-hidden="true">←</span> Course guide</a>
                 <p class="eyebrow">Your courses, your next steps</p>
                 <h1 id="planner-title">My four-year plan</h1>
                 <p class="program-intro">Start with your grade, add classes you’ve taken, and build a draft schedule. Sign in only when you want to save across devices.</p>
@@ -203,6 +203,57 @@
                         <p class="planner-copy">Earlier grades are read-only until you choose Edit earlier courses. Your choices save on this device automatically.</p>
                     </div>
                 </div>
+
+                <section class="plan-options-panel" aria-labelledby="plan-options-title">
+                    <div class="plan-options-heading">
+                        <div>
+                            <p class="eyebrow eyebrow-dark">Compare different possibilities</p>
+                            <h3 id="plan-options-title">Plan options and goals</h3>
+                        </div>
+                        <p class="planner-copy">Saved versions stay unchanged while you edit. Update the selected option or save your draft as a new version, then switch between options anytime.</p>
+                    </div>
+                    <div class="plan-options-controls">
+                        <label class="planner-field" for="plan-option-picker">
+                            <span>Saved plan options</span>
+                            <select id="plan-option-picker">
+                                <option value="">No saved options yet</option>
+                            </select>
+                        </label>
+                        <label class="planner-field" for="plan-option-name">
+                            <span>Name this version</span>
+                            <input id="plan-option-name" type="text" maxlength="40" placeholder="e.g. Arts focus">
+                        </label>
+                        <div class="planner-actions plan-option-actions">
+                            <button class="button button-outline" id="update-plan-option" type="button" disabled>Update selected option</button>
+                            <button class="button button-outline" id="save-plan-option" type="button">Save as new option</button>
+                            <button class="button button-outline" id="load-plan-option" type="button" disabled>Load saved option</button>
+                            <button class="button button-quiet" id="delete-plan-option" type="button" disabled>Delete selected</button>
+                        </div>
+                    </div>
+                    <div id="plan-option-comparison" class="plan-option-comparison" aria-label="Saved plan option comparison"></div>
+                    <div class="plan-goals-controls">
+                        <label class="planner-field" for="plan-focus">
+                            <span>Pathway focus</span>
+                            <select id="plan-focus">
+                                <option value="undecided">Keep options open</option>
+                                <option value="stem">STEM and technology</option>
+                                <option value="arts">Arts and creative work</option>
+                                <option value="humanities">Humanities and languages</option>
+                                <option value="business">Business and applied learning</option>
+                            </select>
+                        </label>
+                        <label class="planner-field" for="plan-rigor-goal">
+                            <span>Course challenge goal</span>
+                            <select id="plan-rigor-goal">
+                                <option value="balanced">Balanced course mix</option>
+                                <option value="explore-advanced">Explore advanced options</option>
+                                <option value="prioritize-advanced">Prioritize AP/Honors where eligible</option>
+                            </select>
+                        </label>
+                        <p id="plan-goal-summary" class="plan-goal-summary" role="status" aria-live="polite"></p>
+                    </div>
+                    <p class="small-note">These goals help organize ideas; they do not determine placement or guarantee course availability. Confirm choices with your counselor.</p>
+                </section>
 
                 <div class="planner-empty-state" id="planner-empty-state">
                     <strong>Your schedule starts here.</strong>
@@ -257,6 +308,7 @@
                             <p class="eyebrow eyebrow-dark">Step 2 · Keep requirements in view</p>
                             <h3 id="requirements-progress-title">Graduation progress</h3>
                             <p class="planner-copy">See what looks complete, what’s on track, and where you may need more courses.</p>
+                            <p class="small-note">Catalog courses start at an estimated 5 credits. Correct credits and requirement categories in <a href="./profile.html">Student Record</a> before relying on this estimate.</p>
                         </div>
                         <div id="requirement-summary" class="requirement-summary"></div>
                         <div id="requirement-progress" class="requirement-progress"></div>
@@ -317,7 +369,7 @@
                     <p class="planner-status" id="plan-status" role="status" aria-live="polite"></p>
                     <div class="year-plan-table-wrap" role="region" aria-label="Editable four-year course spreadsheet" tabindex="0">
                         <table class="year-plan-table">
-                            <caption>Courses in your plan, grouped by grade. Scroll horizontally to view all columns.</caption>
+                            <caption>Choose a subject first, then select a matching course. Courses are grouped by grade; scroll horizontally to view all columns.</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Course</th>

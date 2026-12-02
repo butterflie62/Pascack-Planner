@@ -116,6 +116,10 @@ let supabaseClient;
 let signedInUser;
 let currentGrade = 9;
 let planCourses = [];
+let currentPlanId = null;
+let savedPlanOptions = [];
+let pathwayFocus = "undecided";
+let rigorGoal = "balanced";
 let transcriptPath = null;
 let studentRecordTranscriptPath = null;
 let studentRecordTranscriptName = null;
@@ -176,6 +180,86 @@ function createCourseRow(course = {}) {
         requirement: typeof course.requirement === "string" ? course.requirement : "",
         extraSlot: course.extraSlot === true
     };
+}
+
+function currentPlanSettings() {
+    return { pathwayFocus, rigorGoal, activePlanId: currentPlanId };
+}
+
+function renderPlanOptionControls() {
+    const savedOptions = savedPlanOptions;
+    const selectedId = planOptionPicker.value;
+    planOptionPicker.replaceChildren();
+    const prompt = document.createElement("option");
+    prompt.value = "";
+    prompt.textContent = savedOptions.length ? "Choose a saved option" : "No saved options yet";
+    planOptionPicker.append(prompt);
+    for (const planOption of savedOptions) {
+        const option = document.createElement("option");
+        option.value = planOption.id;
+        option.textContent = `${planOption.name}${planOption.id === currentPlanId ? " · selected" : ""}`;
+        planOptionPicker.append(option);
+    }
+    planOptionPicker.value = savedOptions.some((option) => option.id === selectedId)
+        ? selectedId
+        : savedOptions.some((option) => option.id === currentPlanId) ? currentPlanId : "";
+    loadPlanOptionButton.disabled = !planOptionPicker.value;
+    updatePlanOptionButton.disabled = !planOptionPicker.value;
+    deletePlanOptionButton.disabled = !planOptionPicker.value;
+    planOptionComparison.replaceChildren();
+    for (const planOption of savedOptions) {
+        const card = document.createElement("article");
+        card.className = `plan-option-card${planOption.id === currentPlanId ? " is-active" : ""}`;
+        const title = document.createElement("h4");
+        title.textContent = planOption.name;
+        const courseCount = planOption.courses.length;
+        const courseSummary = document.createElement("p");
+        courseSummary.textContent = `${courseCount} selected course${courseCount === 1 ? "" : "s"} · Grade ${planOption.currentGrade} student`;
+        const focus = document.createElement("p");
+        const focusLabels = {
+            undecided: "Keep options open",
+            stem: "STEM and technology",
+            arts: "Arts and creative work",
+            humanities: "Humanities and languages",
+            business: "Business and applied learning"
+        };
+        focus.textContent = `Focus: ${focusLabels[planOption.pathwayFocus]}`;
+        const advancedCount = planOption.courses.filter((course) => {
+            const title = coursesById.get(course.courseId)?.title || course.customTitle || "";
+            return /honors|advanced placement|\bAP\b/i.test(title);
+        }).length;
+        const challenge = document.createElement("p");
+        challenge.textContent = `${advancedCount} AP/Honors course${advancedCount === 1 ? "" : "s"} · ${
+            planOption.rigorGoal === "balanced" ? "Balanced course mix" :
+                planOption.rigorGoal === "explore-advanced" ? "Explore advanced options" : "Prioritize AP/Honors where eligible"
+        }`;
+        card.append(title, courseSummary, focus, challenge);
+        planOptionComparison.append(card);
+    }
+}
+
+function renderPlanGoals() {
+    planFocusSelect.value = pathwayFocus;
+    planRigorGoalSelect.value = rigorGoal;
+    const focusSubjects = {
+        stem: ["mathematics", "science", "technology-education"],
+        arts: ["art", "music", "english"],
+        humanities: ["english", "social-studies", "world-languages"],
+        business: ["business-education", "family-consumer-sciences", "technology-education"]
+    };
+    const plannedCourses = planCourses.filter((course) => course.courseId || course.customTitle);
+    const focusCount = focusSubjects[pathwayFocus]
+        ? plannedCourses.filter((course) => focusSubjects[pathwayFocus].includes(coursesById.get(course.courseId)?.subjectId)).length
+        : 0;
+    const advancedCount = plannedCourses.filter((course) => {
+        const title = coursesById.get(course.courseId)?.title || course.customTitle;
+        return /honors|advanced placement|\bAP\b/i.test(title);
+    }).length;
+    const focusLabel = planFocusSelect.selectedOptions[0]?.textContent || "Keep options open";
+    const rigorLabel = planRigorGoalSelect.selectedOptions[0]?.textContent || "Balanced course mix";
+    planGoalSummary.textContent = pathwayFocus === "undecided"
+        ? `${focusLabel}. ${advancedCount} AP/Honors course${advancedCount === 1 ? "" : "s"} in this draft · goal: ${rigorLabel.toLocaleLowerCase()}.`
+        : `${focusLabel}: ${focusCount} course${focusCount === 1 ? "" : "s"} in this focus. ${advancedCount} AP/Honors course${advancedCount === 1 ? "" : "s"} in this draft · goal: ${rigorLabel.toLocaleLowerCase()}.`;
 }
 
 function normalizeText(text) {
@@ -571,7 +655,7 @@ function appendCourseOptions(parent, courses) {
             const option = document.createElement("option");
             option.value = course.id;
             option.textContent = course.title;
-            group.append(option);
+            select.append(option);
         }
         parent.append(group);
     }
@@ -959,19 +1043,54 @@ function commonStartingCourses() {
     });
 }
 
+function selectedInterestPreferences() {
+    return StudentPlanner.selectedInterestPreferences();
+}
+
 function recommendations() {
+    let interests = [];
+    try {
+        interests = selectedInterestPreferences();
+    } catch (error) {
+        setStatus(planStatus, error.message, true);
+    }
+    const focusSubjects = {
+        stem: ["mathematics", "science", "technology-education"],
+        arts: ["art", "music", "english"],
+        humanities: ["english", "social-studies", "world-languages"],
+        business: ["business-education", "family-consumer-sciences", "technology-education"]
+    };
     const eligible = catalogCourses.filter((course) =>
         (course.grades || "").split(",").map((grade) => grade.trim()).includes(String(currentGrade)) &&
-        course.prerequisite && prerequisiteSatisfied(course) &&
         !planCourses.some((row) => row.courseId === course.id && row.grade === currentGrade)
-    );
+    ).map((course) => {
+        const hasSatisfiedPrerequisite = Boolean(course.prerequisite && prerequisiteSatisfied(course));
+        if (course.prerequisite && !hasSatisfiedPrerequisite) return null;
+        const matchingInterests = interests.filter((interest) => interest.subjects.includes(course.subjectId));
+        const matchesFocus = focusSubjects[pathwayFocus]?.includes(course.subjectId) || false;
+        const isAdvanced = /honors|advanced placement|\bAP\b/i.test(course.title);
+        const matchesRigor = isAdvanced && rigorGoal !== "balanced";
+        if (!hasSatisfiedPrerequisite && !matchingInterests.length && !matchesFocus && !matchesRigor) return null;
+        const reasons = [];
+        if (hasSatisfiedPrerequisite) reasons.push("matches classes and prerequisites in your plan");
+        if (matchingInterests.length) reasons.push(`connects to ${matchingInterests.map((interest) => interest.label).join(" and ")}`);
+        if (matchesFocus) reasons.push(`fits your ${planFocusSelect.selectedOptions[0]?.textContent || "selected"} focus`);
+        if (matchesRigor) reasons.push("offers an AP/Honors challenge option");
+        const rigorScore = rigorGoal === "prioritize-advanced" ? 3 : rigorGoal === "explore-advanced" ? 1 : 0;
+        return {
+            course,
+            reasons,
+            score: Number(hasSatisfiedPrerequisite) * 3 + matchingInterests.length +
+                Number(matchesFocus) * 2 + (matchesRigor ? rigorScore : 0)
+        };
+    }).filter(Boolean).sort((left, right) => right.score - left.score);
     const seen = new Set();
-    const personalized = eligible.filter((course) => {
+    const personalized = eligible.filter(({ course }) => {
         const normalizedTitle = normalizedCourseText(course.title);
         if (seen.has(normalizedTitle)) return false;
         seen.add(normalizedTitle);
         return true;
-    }).slice(0, 3).map((course) => ({ course, reason: "Matches the prerequisites in your plan" }));
+    }).slice(0, 3).map(({ course, reasons }) => ({ course, reason: reasons.join(" · ") }));
     return personalized.length ? { courses: personalized, personalized: true } :
         { courses: commonStartingCourses(), personalized: false };
 }
@@ -1116,7 +1235,7 @@ function renderRecommendations() {
     suggestedCourseList.replaceChildren();
     const result = recommendations();
     recommendationCopy.textContent = result.personalized
-        ? "Each suggestion is tied to a prerequisite listed in the catalog and a class you entered."
+        ? "Suggestions may reflect your classes and prerequisites, saved interests, and the focus you selected."
         : "Add completed/current courses above to unlock suggestions based on your own prerequisites. These common starting points are just examples.";
     if (!result.courses.length) {
         const message = document.createElement("p");
@@ -1134,10 +1253,7 @@ function renderRecommendations() {
         const title = document.createElement("h4");
         title.textContent = course.title;
         const note = document.createElement("p");
-        const matchedClasses = matchedPrerequisiteClasses(course);
-        note.textContent = matchedClasses.length
-            ? `Why it fits: your ${matchedClasses.join(" and ")} matches the listed prerequisite.`
-            : `Why it’s here: ${reason} for Grade ${currentGrade}.`;
+        note.textContent = `Why it fits: ${reason}. Grade ${currentGrade} option.`;
         const details = document.createElement("details");
         const summary = document.createElement("summary");
         summary.textContent = "Prerequisite and possible next steps";
@@ -1178,16 +1294,90 @@ function renderRecommendations() {
 function setDirty(message = "Unsaved changes.") {
     planDirty = true;
     try {
-        StudentPlanner.saveSchedulePlan(currentGrade, planCourses);
+        const saved = StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
+        savedPlanOptions = saved.planOptions;
         setStatus(planStatus, signedInUser
             ? `${message} Your latest draft is also saved on this device. Save plan to sync it to your account.`
             : "Draft saved on this device. Sign in only if you want to sync it across devices.");
     } catch (error) {
         setStatus(planStatus, error.message, true);
     }
+    renderPlanOptionControls();
     renderRequirementProgress();
     renderRecommendations();
+    renderPlanGoals();
     updatePlanningGuide();
+}
+
+function savePlanOption() {
+    try {
+        StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
+        const savedOption = StudentPlanner.createPlanOption(
+            planOptionName.value,
+            currentGrade,
+            planCourses,
+            { pathwayFocus, rigorGoal }
+        );
+        currentPlanId = savedOption.id;
+        savedPlanOptions = StudentPlanner.schedulePlan().planOptions;
+        planOptionName.value = "";
+        planDirty = true;
+        renderPlanOptionControls();
+        setStatus(planStatus, `“${savedOption.name}” is saved on this device. Save plan to sync it to your account.`);
+    } catch (error) {
+        setStatus(planStatus, error.message, true);
+    }
+}
+
+function updateSelectedPlanOption() {
+    const optionId = planOptionPicker.value;
+    if (!optionId) return;
+    try {
+        StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
+        const result = StudentPlanner.updatePlanOption(optionId, currentGrade, planCourses, { pathwayFocus, rigorGoal });
+        currentPlanId = result.activePlanId;
+        savedPlanOptions = result.planOptions;
+        planDirty = true;
+        renderPlanOptionControls();
+        setStatus(planStatus, "The selected plan option was updated on this device. Save plan to sync it to your account.");
+    } catch (error) {
+        setStatus(planStatus, error.message, true);
+    }
+}
+
+function switchPlanOption() {
+    const optionId = planOptionPicker.value;
+    if (!optionId) return;
+    try {
+        const selectedOption = StudentPlanner.planOption(optionId);
+        currentGrade = selectedOption.currentGrade;
+        planCourses = selectedOption.courses.map((course) => createCourseRow(course));
+        pathwayFocus = selectedOption.pathwayFocus;
+        rigorGoal = selectedOption.rigorGoal;
+        currentPlanId = selectedOption.id;
+        currentGradeSelect.value = String(currentGrade);
+        quickGradeSelect.value = String(currentGrade);
+        renderPlan();
+        setDirty(`Switched to “${selectedOption.name}”.`);
+    } catch (error) {
+        setStatus(planStatus, error.message, true);
+    }
+}
+
+function deleteSelectedPlanOption() {
+    const optionId = planOptionPicker.value;
+    if (!optionId) return;
+    try {
+        const selectedOption = StudentPlanner.planOption(optionId);
+        const result = StudentPlanner.deletePlanOption(optionId);
+        if (currentPlanId === optionId) currentPlanId = null;
+        savedPlanOptions = result.planOptions;
+        StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
+        renderPlanOptionControls();
+        setStatus(planStatus, `“${selectedOption.name}” was deleted. Your current draft is unchanged.`);
+    } catch (error) {
+        setStatus(planStatus, error.message, true);
+    }
 }
 
 function renderPlan() {
@@ -1253,6 +1443,9 @@ function renderPlan() {
             const courseCell = document.createElement("td");
             courseCell.className = "year-plan-course-cell";
             const subjectCell = document.createElement("td");
+            const coursePicker = addCourseSelect(course, locked, index + 1);
+            subjectCell.append(coursePicker.subjectSelect);
+            courseCell.append(coursePicker.courseField);
             const catalogCourse = coursesById.get(course.courseId);
             subjectCell.textContent = catalogCourse?.subject || (course.customTitle ? "Custom course" : "—");
             courseCell.append(addCourseSelect(course, locked, index + 1, () => {
@@ -1353,6 +1546,8 @@ function renderPlan() {
     }
     renderRequirementProgress();
     renderRecommendations();
+    renderPlanOptionControls();
+    renderPlanGoals();
     updatePlanningGuide();
 }
 
@@ -1666,6 +1861,10 @@ async function showSignedOutState() {
         const draft = StudentPlanner.schedulePlan();
         currentGrade = draft.currentGrade;
         planCourses = draft.courses.map((course) => createCourseRow(course));
+        currentPlanId = draft.activePlanId;
+        savedPlanOptions = draft.planOptions;
+        pathwayFocus = draft.pathwayFocus;
+        rigorGoal = draft.rigorGoal;
     } catch (error) {
         restoreError = `Could not load the device draft: ${error.message}`;
     }
@@ -1974,6 +2173,10 @@ async function performSave(user, uploadTranscript) {
                 credits,
                 requirement
             })),
+            plan_options: StudentPlanner.schedulePlan().planOptions,
+            active_plan_id: currentPlanId,
+            pathway_focus: pathwayFocus,
+            rigor_goal: rigorGoal,
             transcript_path: uploadedPath || previousPath,
             student_data: accountSnapshot.student_data,
             interest_preferences: accountSnapshot.interest_preferences,
@@ -2119,6 +2322,10 @@ async function deletePlan() {
 
         currentGrade = 9;
         planCourses = [];
+        currentPlanId = null;
+        savedPlanOptions = [];
+        pathwayFocus = "undecided";
+        rigorGoal = "balanced";
         transcriptPath = null;
         pendingTranscriptFile = null;
         planDirty = false;
@@ -2127,7 +2334,8 @@ async function deletePlan() {
         transcriptStorageConsent.checked = false;
         currentGradeSelect.value = "9";
         quickGradeSelect.value = "9";
-        StudentPlanner.saveSchedulePlan(currentGrade, planCourses);
+        StudentPlanner.restorePlanOptions([], null);
+        StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
         localStorage.removeItem("pascack-planner-device-draft-v1");
         renderPlan();
         updateSavedTranscriptState();
@@ -2149,6 +2357,10 @@ function initialize() {
         const draft = StudentPlanner.schedulePlan();
         currentGrade = draft.currentGrade;
         planCourses = draft.courses.map((course) => createCourseRow(course));
+        currentPlanId = draft.activePlanId;
+        savedPlanOptions = draft.planOptions;
+        pathwayFocus = draft.pathwayFocus;
+        rigorGoal = draft.rigorGoal;
         currentGradeSelect.value = String(currentGrade);
         quickGradeSelect.value = String(currentGrade);
         quickStatusSelect.value = "current";
@@ -2167,6 +2379,21 @@ function initialize() {
 
     quickSubjectSelect.addEventListener("change", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
     quickCourseSearch.addEventListener("input", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
+    planOptionPicker.addEventListener("change", renderPlanOptionControls);
+    savePlanOptionButton.addEventListener("click", savePlanOption);
+    updatePlanOptionButton.addEventListener("click", updateSelectedPlanOption);
+    loadPlanOptionButton.addEventListener("click", switchPlanOption);
+    deletePlanOptionButton.addEventListener("click", deleteSelectedPlanOption);
+    planFocusSelect.addEventListener("change", () => {
+        pathwayFocus = planFocusSelect.value;
+        renderPlan();
+        setDirty("Pathway focus updated.");
+    });
+    planRigorGoalSelect.addEventListener("change", () => {
+        rigorGoal = planRigorGoalSelect.value;
+        renderPlan();
+        setDirty("Course challenge goal updated.");
+    });
     quickCourseSelect.addEventListener("change", () => {
         quickClassForm.querySelector('button[type="submit"]').disabled = !quickCourseSelect.value;
     });

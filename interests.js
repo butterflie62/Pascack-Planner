@@ -1,38 +1,5 @@
 const STORAGE_KEY = "pascack-planner-interests-v1";
-const interestMatches = {
-    make: {
-        subjects: ["art", "music", "english", "technology-education"],
-        keywords: /art|design|creative|photograph|ceramic|sculpt|music|theater|writing|journal|video|graphic|fashion/i
-    },
-    solve: {
-        subjects: ["mathematics", "science", "technology-education"],
-        keywords: /computer|math|calculus|statistics|science|engineering|robot|design|physics|chemistry|biology/i
-    },
-    people: {
-        subjects: ["social-studies", "english", "world-languages"],
-        keywords: /history|psychology|sociology|community|culture|government|language|literature|policy/i
-    },
-    communicate: {
-        subjects: ["english", "world-languages", "social-studies"],
-        keywords: /english|language|writing|journal|public speaking|theater|literature|culture|communication/i
-    },
-    business: {
-        subjects: ["business-education", "other-programs"],
-        keywords: /business|entrepreneur|marketing|account|management|career|teacher|internship/i
-    },
-    "hands-on": {
-        subjects: ["family-consumer-sciences", "technology-education", "art"],
-        keywords: /culinary|food|clothing|fashion|interior|design|architecture|robot|video|ceramic|sculpt/i
-    },
-    perform: {
-        subjects: ["music", "english", "health-physical-education"],
-        keywords: /choir|band|guitar|theater|dance|physical|health|performance|acting|music/i
-    },
-    explore: {
-        subjects: ["science", "world-languages", "social-studies"],
-        keywords: /science|environment|astronomy|world|language|culture|history|community|geography/i
-    }
-};
+const interestMatches = StudentPlanner.interestProfiles;
 
 const programs = window.PASCACK_PROGRAMS || [];
 const checkboxes = [...document.querySelectorAll('input[name="interest"]')];

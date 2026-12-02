@@ -117,23 +117,55 @@ function commonStartingCourses(grade) {
     }).filter(({ course, program }) => !hasCourseInGrade(course, program, grade));
 }
 
+function selectedInterestPreferences() {
+    return StudentPlanner.selectedInterestPreferences();
+}
+
 function recommendationsForGrade(grade) {
     const priorClasses = Object.values(roadmapState.classes).filter((course) =>
         ["current", "completed"].includes(course.status) && Number(course.grade) < Number(grade)
     );
+    let interests = [];
+    try {
+        interests = selectedInterestPreferences();
+    } catch (error) {
+        feedback.textContent = error.message;
+        feedback.classList.add("save-status-error");
+    }
+    const focusSubjects = {
+        stem: ["mathematics", "science", "technology-education"],
+        arts: ["art", "music", "english"],
+        humanities: ["english", "social-studies", "world-languages"],
+        business: ["business-education", "family-consumer-sciences", "technology-education"]
+    };
     const candidates = window.PASCACK_PROGRAMS.flatMap((program) =>
         program.courses
             .filter((course) => offeredInGrade(course, grade) && !hasCourseInGrade(course, program, grade))
             .map((course) => {
                 const prior = matchingPriorClass(course, grade, priorClasses);
-                return prior ? {
+                if (course.prerequisite && !prior) return null;
+                const matchingInterests = interests.filter((interest) => interest.subjects.includes(program.id));
+                const matchesFocus = focusSubjects[roadmapState.profile.pathwayFocus]?.includes(program.id) || false;
+                const isAdvanced = /honors|advanced placement|\bAP\b/i.test(course.title);
+                const rigorGoal = roadmapState.profile.rigorGoal || "balanced";
+                const matchesRigor = isAdvanced && rigorGoal !== "balanced";
+                if (!prior && !matchingInterests.length && !matchesFocus && !matchesRigor) return null;
+                const reasons = [];
+                if (prior) reasons.push(`builds on your Grade ${prior.grade} ${program.name} class`);
+                if (matchingInterests.length) reasons.push(`connects to ${matchingInterests.map((interest) => interest.label).join(" and ")}`);
+                if (matchesFocus) reasons.push(`fits your ${roadmapState.profile.pathwayFocus.toUpperCase()} focus`);
+                if (matchesRigor) reasons.push("offers an AP/Honors challenge option");
+                const rigorScore = rigorGoal === "prioritize-advanced" ? 3 : 1;
+                return {
                     course,
                     program,
-                    reason: `Builds on your Grade ${prior.grade} ${programName(prior.subjectId)} class`
-                } : null;
+                    reason: reasons.join(" · "),
+                    score: Number(Boolean(prior)) * 3 + matchingInterests.length + Number(matchesFocus) * 2 +
+                        (matchesRigor ? rigorScore : 0)
+                };
             })
             .filter(Boolean)
-    );
+    ).sort((first, second) => second.score - first.score);
     const seenCourses = new Set();
     const personalized = candidates.filter(({ course }) => {
         const title = normalizedText(course.title);
@@ -143,7 +175,13 @@ function recommendationsForGrade(grade) {
     }).slice(0, 3);
 
     return personalized.length
-        ? { courses: personalized, personalized: true, priorCount: priorClasses.length }
+        ? {
+            courses: personalized,
+            personalized: true,
+            priorCount: priorClasses.length,
+            hasInterestPreferences: interests.length > 0,
+            hasFocus: Boolean(focusSubjects[roadmapState.profile.pathwayFocus])
+        }
         : { courses: commonStartingCourses(grade), personalized: false, priorCount: priorClasses.length };
 }
 
@@ -305,9 +343,15 @@ function renderRecommendations(grade) {
     const recommendations = recommendationsForGrade(grade);
     recommendedList.replaceChildren();
     recommendationIntro.textContent = recommendations.personalized
-        ? `Based on ${recommendations.priorCount} completed or current ${
-            recommendations.priorCount === 1 ? "class" : "classes"
-        } from earlier grades.`
+        ? [
+            recommendations.priorCount
+                ? `Based on ${recommendations.priorCount} completed or current ${
+                    recommendations.priorCount === 1 ? "class" : "classes"
+                } from earlier grades`
+                : "",
+            recommendations.hasInterestPreferences ? "your saved interests" : "",
+            recommendations.hasFocus ? "your selected pathway focus" : ""
+        ].filter(Boolean).join(" · ") + "."
         : "Common core starting points for this grade. Add completed classes to get suggestions based on your own path.";
 
     if (!recommendations.courses.length) {

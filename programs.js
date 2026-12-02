@@ -9,17 +9,6 @@ const resultGrid = document.querySelector("#catalog-result-grid");
 const resultCount = document.querySelector("#catalog-count");
 const noResults = document.querySelector("#catalog-no-results");
 
-const interestKeywords = {
-    make: /art|design|creative|photograph|ceramic|sculpt|music|theater|writing|journal|video|graphic|fashion/i,
-    solve: /computer|math|calculus|statistics|science|engineering|robot|design|physics|chemistry|biology/i,
-    people: /history|psychology|sociology|community|culture|government|language|literature|policy/i,
-    communicate: /english|language|writing|journal|public speaking|theater|literature|culture|communication/i,
-    business: /business|entrepreneur|marketing|account|management|career|teacher|internship/i,
-    "hands-on": /culinary|food|clothing|fashion|interior|design|architecture|robot|video|ceramic|sculpt/i,
-    perform: /choir|band|guitar|theater|dance|physical|health|performance|acting|music/i,
-    explore: /science|environment|astronomy|world|language|culture|history|community|geography/i
-};
-
 function courseLevels(title) {
     const levels = [];
     const variants = title.split("/");
@@ -54,7 +43,8 @@ function matchesCourse(program, course) {
     if (departmentFilter.value && program.id !== departmentFilter.value) return false;
     if (levelFilter.value && !courseLevels(course.title).includes(levelFilter.value)) return false;
     if (gradeFilter.value && !courseGrades(course.grades).includes(gradeFilter.value)) return false;
-    if (interestFilter.value && !interestKeywords[interestFilter.value].test(`${course.title} ${program.name}`)) return false;
+    const interest = StudentPlanner.interestProfiles[interestFilter.value];
+    if (interestFilter.value && !interest.keywords.test(`${course.title} ${program.name}`)) return false;
     return true;
 }
 
