@@ -1685,6 +1685,7 @@ a {
 }
 
 .planner-auth h2,
+.planner-auth h3,
 .planner-toolbar h2,
 .sheet-heading h3,
 .transcript-import h3 {
@@ -2113,26 +2114,58 @@ a {
     font-size: 0.75rem;
 }
 
-.suggested-course-card details summary,
-.planner-account-access summary {
+.suggested-course-card details summary {
     color: var(--blue);
     cursor: pointer;
     font-weight: 700;
 }
 
-.planner-account-access {
-    margin-top: 1.5rem;
-    padding: 1.2rem 1.4rem;
-    border: 1px solid #e6e3dc;
+.planner-auth-dialog {
+    width: min(48rem, calc(100vw - 2rem));
+    max-height: min(90vh, 48rem);
+    padding: 0;
+    border: 1px solid #cfd5dc;
+    border-radius: 4px;
+    color: var(--ink);
+}
+
+.planner-auth-dialog::backdrop {
+    background: rgba(18, 36, 58, 0.58);
+}
+
+.planner-auth-dialog-content {
+    display: grid;
+    gap: 1rem;
+    padding: 1.25rem;
+}
+
+.planner-auth-dialog-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.planner-auth-dialog-heading p {
+    margin: 0;
+}
+
+.planner-auth-dialog-close {
+    min-height: 38px;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid #cfd5dc;
+    border-radius: 2px;
     background: #fff;
+    color: var(--navy);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
 }
 
-.planner-account-access > summary {
-    font-size: 0.9rem;
-}
-
-.planner-account-access[hidden] {
-    display: none;
+.planner-auth-dialog-close:focus-visible {
+    outline: 3px solid rgba(37, 79, 118, 0.35);
+    outline-offset: 2px;
 }
 
 .plan-status-select {
