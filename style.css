@@ -1918,6 +1918,91 @@ a {
     margin: 0;
 }
 
+.plan-options-panel {
+    display: grid;
+    gap: 1.15rem;
+    margin-top: 1.25rem;
+    padding: 1.35rem;
+    border: 1px solid #dfe3e7;
+    background: #fff;
+}
+
+.plan-options-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.plan-options-heading h3 {
+    margin: 0;
+    color: var(--navy);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.35rem;
+    font-weight: 400;
+}
+
+.plan-options-heading .eyebrow {
+    margin-bottom: 0.4rem;
+}
+
+.plan-options-heading .planner-copy {
+    max-width: 440px;
+    margin: 0;
+}
+
+.plan-options-controls,
+.plan-goals-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 0.8rem;
+}
+
+.plan-option-actions,
+.plan-goal-summary {
+    grid-column: 1 / -1;
+}
+
+.plan-option-comparison {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.7rem;
+}
+
+.plan-option-card {
+    padding: 0.9rem;
+    border: 1px solid #dfe3e7;
+    background: var(--paper);
+}
+
+.plan-option-card.is-active {
+    border-color: var(--blue);
+    box-shadow: inset 3px 0 0 var(--blue);
+}
+
+.plan-option-card h4 {
+    margin: 0 0 0.45rem;
+    color: var(--navy);
+    font-size: 0.9rem;
+}
+
+.plan-option-card p {
+    margin: 0.25rem 0 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.45;
+}
+
+.plan-goal-summary {
+    margin: 0;
+    padding: 0.8rem 1rem;
+    background: var(--paper);
+    color: var(--navy);
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+
 .planner-start-panel,
 .planner-guidance-card {
     margin-top: 1.5rem;
@@ -2291,6 +2376,25 @@ a {
     font-size: 0.78rem;
 }
 
+.plan-subject-select {
+    width: 100%;
+    min-width: 185px;
+    min-height: 42px;
+    padding: 0.5rem;
+    border: 1px solid #cfd5dc;
+    border-radius: 2px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.78rem;
+}
+
+.plan-subject-select:focus-visible {
+    outline: 3px solid rgba(37, 79, 118, 0.35);
+    outline-offset: 2px;
+    border-color: var(--blue);
+}
+
 .planner-consent {
     display: flex;
     align-items: flex-start;
@@ -2435,6 +2539,20 @@ a {
 
     .planner-controls {
         grid-template-columns: 1fr;
+    }
+
+    .plan-options-heading {
+        flex-direction: column;
+    }
+
+    .plan-options-controls,
+    .plan-goals-controls {
+        grid-template-columns: 1fr;
+    }
+
+    .plan-option-actions,
+    .plan-goal-summary {
+        grid-column: auto;
     }
 
     .quick-class-form {
