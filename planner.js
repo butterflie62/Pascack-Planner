@@ -67,6 +67,16 @@ const savePlanButton = document.querySelector("#save-plan-button");
 const deletePlanButton = document.querySelector("#delete-plan-button");
 const signOutButton = document.querySelector("#sign-out-button");
 const planStorageLabel = document.querySelector("#plan-storage-label");
+const planOptionPicker = document.querySelector("#plan-option-picker");
+const planOptionName = document.querySelector("#plan-option-name");
+const planOptionComparison = document.querySelector("#plan-option-comparison");
+const updatePlanOptionButton = document.querySelector("#update-plan-option");
+const savePlanOptionButton = document.querySelector("#save-plan-option");
+const loadPlanOptionButton = document.querySelector("#load-plan-option");
+const deletePlanOptionButton = document.querySelector("#delete-plan-option");
+const planFocusSelect = document.querySelector("#plan-focus");
+const planRigorGoalSelect = document.querySelector("#plan-rigor-goal");
+const planGoalSummary = document.querySelector("#plan-goal-summary");
 const ACCOUNT_BACKUP_KEY = "pascack-planner-device-draft-v1";
 const coursePickerDialog = document.querySelector("#course-picker-dialog");
 const coursePickerSlotLabel = document.querySelector("#course-picker-slot-label");
@@ -1816,6 +1826,7 @@ async function loadPlan() {
 }
 
 async function showSignedInState(user) {
+    if (signedInUser?.id === user.id) return;
     signedInUser = user;
     updatePlannerNavAuthControl(true);
     setTranscriptAccess(true);
@@ -1907,6 +1918,10 @@ async function handleAuth(mode) {
 
     const email = document.querySelector("#auth-email").value.trim();
     const password = document.querySelector("#auth-password").value;
+    if (mode === "signup" && password.length < 8) {
+        setStatus(authStatus, "Choose a password with at least 8 characters to create an account.", true);
+        return;
+    }
     setStatus(authStatus, mode === "signup" ? "Creating your account…" : "Signing in…");
     signInButton.disabled = true;
     signUpButton.disabled = true;

@@ -9,7 +9,7 @@ Optional cross-device sync and transcript storage use Supabase Google OAuth (wit
 ## Set up optional account sync
 
 1. Create a Supabase project.
-2. Run [`supabase/migrations/20261117000000_student_planner.sql`](./supabase/migrations/20261117000000_student_planner.sql), then [`supabase/migrations/20261202000000_account_data.sql`](./supabase/migrations/20261202000000_account_data.sql) in the Supabase SQL Editor.
+2. Run [`supabase/migrations/20261117000000_student_planner.sql`](./supabase/migrations/20261117000000_student_planner.sql), [`supabase/migrations/20261202000000_account_data.sql`](./supabase/migrations/20261202000000_account_data.sql), and [`supabase/migrations/20261202000000_plan_options.sql`](./supabase/migrations/20261202000000_plan_options.sql) in that order in the Supabase SQL Editor.
 3. Add the project's **Project URL** and **public publishable key** (or legacy anon key) to [`supabase-config.js`](./supabase-config.js). Never put a `service_role` key in this website.
 4. In Supabase Auth, enable the Google provider and add its Google OAuth client ID and client secret. Use the callback URL shown by Supabase in Google Cloud, and allow your deployed HTTPS site in Supabase's redirect URL settings. Keep the Google client secret in Supabase only; never put it in this website.
 5. Serve the site over localhost for development or HTTPS in production, open `planner.html`, and choose **Continue with Google** or use email/password. Plans, saved plan options, and uploaded transcripts are scoped to the signed-in account. Students can also use and save a draft locally without signing in.
