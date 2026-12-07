@@ -65,7 +65,7 @@
             <section class="student-panel" aria-labelledby="add-class-title">
                 <p class="eyebrow eyebrow-dark">Completed, current, or planned</p>
                 <h2 class="content-heading" id="add-class-title">My classes and grades</h2>
-                <p class="section-intro">Record completed classes and current courses. Add future courses from your road map or schedule planner.</p>
+                <p class="section-intro">Record completed classes and current courses. Add future courses from My Pathway.</p>
                 <form id="class-form" class="student-class-form">
                     <label>Department
                         <select id="class-subject" required></select>
@@ -93,7 +93,10 @@
                     </label>
                     <button class="button button-navy" type="submit">Add class</button>
                 </form>
-                <div id="class-list" class="student-class-list"></div>
+                <p class="student-roadmap-hint">Your classes are arranged by grade. Scroll right to move from Grade 9 through Grade 12.</p>
+                <div class="student-record-roadmap-wrap" role="region" aria-label="Classes grouped by grade" tabindex="0">
+                    <div id="class-list" class="student-record-roadmap"></div>
+                </div>
                 <p class="credit-caution">Course credits are not included in the catalog data. Enter the value from your school’s course information; the initial 5-credit value is only an estimate.</p>
             </section>
 

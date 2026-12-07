@@ -3948,6 +3948,7 @@ a {
 
 .student-profile-page {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
 }
 
@@ -4024,15 +4025,73 @@ a {
     justify-content: center;
 }
 
-.student-class-list {
-    display: grid;
-    gap: 0.6rem;
-    margin-top: 1.3rem;
+.student-roadmap-hint {
+    margin: 1.2rem 0 0;
     color: var(--muted);
-    font-size: 0.84rem;
+    font-size: 0.78rem;
 }
 
-.student-class-item,
+.student-record-roadmap-wrap {
+    overflow-x: auto;
+    margin-top: 0.65rem;
+    border: 1px solid #e6e3dc;
+    scroll-snap-type: x proximity;
+}
+
+.student-record-roadmap {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(230px, 1fr));
+    gap: 0.7rem;
+    min-width: max(100%, 968px);
+    padding: 0.7rem;
+    align-items: start;
+}
+
+.student-record-grade {
+    min-width: 0;
+    border: 1px solid #dfe4e8;
+    background: #fff;
+    scroll-snap-align: start;
+}
+
+.student-record-grade-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.7rem;
+    border-bottom: 1px solid #dfe4e8;
+    background: #f0f3f5;
+}
+
+.student-record-grade-heading h3 {
+    margin: 0;
+    color: var(--navy);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.1rem;
+    font-weight: 400;
+}
+
+.student-record-grade-heading > span {
+    color: var(--muted);
+    font-size: 0.7rem;
+}
+
+.student-record-course-list {
+    display: grid;
+    min-height: 5rem;
+    align-content: start;
+    gap: 0.55rem;
+    padding: 0.6rem;
+}
+
+.student-record-empty {
+    margin: 0;
+    padding: 0.65rem 0.2rem;
+    color: var(--muted);
+    font-size: 0.76rem;
+}
+
 .saved-map-year li {
     display: flex;
     align-items: center;
@@ -4045,44 +4104,107 @@ a {
 
 .student-class-item {
     display: grid;
-    grid-template-columns: minmax(120px, 0.65fr) minmax(0, 2fr) auto;
+    min-width: 0;
+    gap: 0.55rem;
+    padding: 0.7rem;
+    border: 1px solid #e6e3dc;
+    border-left: 4px solid var(--subject-accent, #9aa8b2);
+    background: var(--subject-soft, #fff);
 }
 
-.student-class-item > div {
+.student-class-heading {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.student-class-summary {
     display: grid;
+    min-width: 0;
     gap: 0.25rem;
 }
 
-.student-class-item strong {
+.student-class-summary strong {
     color: var(--navy);
-    font-size: 0.86rem;
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
 }
 
-.student-class-item span {
+.student-class-summary small {
     color: var(--muted);
-    font-size: 0.76rem;
+    font-size: 0.67rem;
+    line-height: 1.45;
+}
+
+.student-class-status {
+    flex: 0 0 auto;
+    padding: 0.2rem 0.4rem;
+    border-radius: 2rem;
+    background: #e9eef3;
+    color: var(--blue);
+    font-size: 0.62rem;
+    font-weight: 700;
+}
+
+.student-class-status.status-completed {
+    background: #edf2ef;
+    color: #466f5b;
+}
+
+.student-class-status.status-planned {
+    background: #fff4e3;
+    color: #765124;
+}
+
+.student-class-editor > summary {
+    color: var(--blue);
+    cursor: pointer;
+    font-size: 0.7rem;
+    font-weight: 700;
 }
 
 .class-record-controls {
     display: grid;
-    grid-template-columns: repeat(5, minmax(72px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.45rem;
+    margin-top: 0.65rem;
 }
 
-.class-record-controls input,
-.class-record-controls select {
+.class-record-field {
+    display: grid;
+    min-width: 0;
+    gap: 0.25rem;
+    color: var(--muted);
+    font-size: 0.65rem;
+    font-weight: 700;
+}
+
+.class-record-field:last-child {
+    grid-column: 1 / -1;
+}
+
+.class-record-field input,
+.class-record-field select {
     width: 100%;
     min-width: 0;
-    min-height: 38px;
-    padding: 0.35rem;
+    min-height: 36px;
+    padding: 0.35rem 0.4rem;
     border: 1px solid #cfd5dc;
     background: #fff;
     color: var(--ink);
     font: inherit;
-    font-size: 0.72rem;
+    font-size: 0.67rem;
 }
 
-.student-class-item .button,
+.student-class-item .button {
+    min-height: 34px;
+    justify-self: start;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.68rem;
+}
+
 .saved-map-year .button {
     flex: 0 0 auto;
 }
@@ -4513,15 +4635,6 @@ a {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .student-class-item {
-        grid-template-columns: 1fr auto;
-    }
-
-    .class-record-controls {
-        grid-column: 1 / -1;
-        grid-row: 2;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
 }
 
 @media (max-width: 540px) {
@@ -4540,13 +4653,8 @@ a {
         grid-column: auto;
     }
 
-    .student-class-item,
     .saved-map-year li {
         align-items: flex-start;
-    }
-
-    .class-record-controls {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .credit-progress-row {
