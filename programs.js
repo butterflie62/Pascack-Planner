@@ -23,7 +23,7 @@ function courseLevels(title) {
 }
 
 function courseGrades(grades) {
-    return (grades || "").split(",").map((grade) => grade.trim()).filter(Boolean);
+    return PascackProgramCatalogCache.gradeLevels(grades);
 }
 
 function hasActiveFilters() {
@@ -150,7 +150,7 @@ function renderResults() {
 
     const matches = programs.flatMap((program) =>
         program.courses
-            .filter((course) => matchesCourse(program, course))
+            .filter((course) => !course.archived && matchesCourse(program, course))
             .map((course) => createCourseResult(program, course))
     );
     resultGrid.replaceChildren(...matches);

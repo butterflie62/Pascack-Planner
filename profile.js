@@ -43,6 +43,7 @@ function fillCoursePicker() {
     const program = window.PASCACK_PROGRAMS.find((item) => item.id === subjectPicker.value);
     coursePicker.replaceChildren();
     for (const course of program?.courses || []) {
+        if (course.archived) continue;
         const option = document.createElement("option");
         option.value = course.title;
         option.textContent = course.title;
@@ -108,7 +109,8 @@ function renderClasses() {
             option.textContent = label;
             requirement.append(option);
         }
-        requirement.value = course.requirement || "electives";
+        const defaultRequirement = StudentPlanner.requirementForCourse(course.subjectId, course.title);
+        requirement.value = course.requirementOverride ? course.requirement : defaultRequirement;
         const saveRecord = () => {
             const updatedGrade = grade.value;
             if (updatedGrade !== course.grade) {
@@ -136,9 +138,13 @@ function renderClasses() {
             saveStudentState();
             renderClasses();
         };
-        for (const control of [grade, status, mark, credits, requirement]) {
+        for (const control of [grade, status, mark, credits]) {
             control.addEventListener("change", saveRecord);
         }
+        requirement.addEventListener("change", () => {
+            course.requirementOverride = requirement.value !== defaultRequirement;
+            saveRecord();
+        });
         controls.append(grade, status, mark, credits, requirement);
         const remove = document.createElement("button");
         remove.className = "button button-quiet";

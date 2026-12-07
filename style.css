@@ -76,6 +76,19 @@ a {
     gap: 0.2rem;
 }
 
+.site-nav .nav-admin[hidden] {
+    display: none;
+}
+
+.catalog-sync-notice {
+    margin: 0;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid #d5a248;
+    background: #fffaf0;
+    color: var(--navy);
+    font-size: 0.9rem;
+}
+
 .site-nav a,
 .site-nav button {
     padding: 0.65rem 0.7rem;

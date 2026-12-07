@@ -5,6 +5,12 @@ siteAuthStatus.className = "nav-auth-status";
 siteAuthStatus.setAttribute("role", "status");
 siteAuthStatus.setAttribute("aria-live", "polite");
 siteAuthNavigation.append(siteAuthStatus);
+const adminNavigationLink = document.createElement("a");
+adminNavigationLink.className = "nav-admin";
+adminNavigationLink.href = "./admin.html";
+adminNavigationLink.textContent = "Admin";
+adminNavigationLink.hidden = true;
+siteAuthNavigation.append(adminNavigationLink);
 
 function updateSiteNavAuth(isSignedIn) {
     const control = siteAuthNavigation.querySelector(".nav-signin");
@@ -26,11 +32,56 @@ function updateSiteNavAuth(isSignedIn) {
     }
 }
 
+if (siteAuthConfig?.url && siteAuthConfig.anonKey && window.supabase?.createClient) {
+    const adminAccessClient = window.supabase.createClient(siteAuthConfig.url, siteAuthConfig.anonKey);
+    window.PascackSiteAuthClient = adminAccessClient;
+    let adminAccessCheck = 0;
+
+    async function updateAdminNavigation(user) {
+        const check = ++adminAccessCheck;
+        adminNavigationLink.hidden = true;
+        if (!user) return;
+
+        try {
+            const { data, error } = await adminAccessClient
+                .from("user_roles")
+                .select("role")
+                .eq("user_id", user.id)
+                .eq("role", "admin")
+                .maybeSingle();
+            if (check !== adminAccessCheck) return;
+            if (error) {
+                siteAuthStatus.textContent = `Could not verify admin access: ${error.message}`;
+                return;
+            }
+            adminNavigationLink.hidden = !data;
+        } catch (error) {
+            if (check === adminAccessCheck) {
+                siteAuthStatus.textContent = `Could not verify admin access: ${error.message || "request failed"}`;
+            }
+        }
+    }
+
+    adminAccessClient.auth.getSession().then(({ data, error }) => {
+        if (error) {
+            siteAuthStatus.textContent = `Could not check admin access: ${error.message}`;
+            return;
+        }
+        void updateAdminNavigation(data.session?.user);
+    }).catch((error) => {
+        siteAuthStatus.textContent = `Could not check admin access: ${error.message || "request failed"}`;
+    });
+
+    adminAccessClient.auth.onAuthStateChange((_event, session) => {
+        void updateAdminNavigation(session?.user);
+    });
+}
+
 if (!document.querySelector("#planner-app")
     && siteAuthConfig?.url
     && siteAuthConfig.anonKey
     && window.supabase?.createClient) {
-    const siteAuthClient = window.supabase.createClient(siteAuthConfig.url, siteAuthConfig.anonKey);
+    const siteAuthClient = window.PascackSiteAuthClient;
     let activeUserId = null;
     let signedOutCleanup = null;
     let reloadAfterCleanup = false;

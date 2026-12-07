@@ -226,9 +226,8 @@ function courseCard(course) {
     card.append(detail);
 
     if (window.StudentPlanner) {
-        const offeredGrades = course.grades
-            ? course.grades.split(",").map((grade) => grade.trim()).filter((grade) => ["9", "10", "11", "12"].includes(grade))
-            : ["9", "10", "11", "12"];
+        const offeredGrades = PascackProgramCatalogCache.gradeLevels(course.grades);
+        if (!offeredGrades.length) offeredGrades.push("9", "10", "11", "12");
         if (offeredGrades.length) {
             const gradeLabel = document.createElement("label");
             gradeLabel.className = "planner-field course-plan-grade";
@@ -272,18 +271,19 @@ function courseCard(course) {
 
 function renderCourses() {
     const term = search.value.trim().toLocaleLowerCase();
-    const matches = program.courses.filter((course) => {
+    const activeCourses = program.courses.filter((course) => !course.archived);
+    const matches = activeCourses.filter((course) => {
         const searchable = `${course.title} ${course.grades} ${course.prerequisite}`.toLocaleLowerCase();
-        const offeredGrades = (course.grades || "").split(",").map((grade) => grade.trim());
+        const offeredGrades = PascackProgramCatalogCache.gradeLevels(course.grades);
         return (!term || searchable.includes(term)) &&
             (!gradeFilter.value || offeredGrades.includes(gradeFilter.value)) &&
             matchesLevel(course, levelFilter.value);
     });
 
     courseGrid.replaceChildren(...matches.map(courseCard));
-    count.textContent = matches.length === program.courses.length
+    count.textContent = matches.length === activeCourses.length
         ? `${matches.length} courses`
-        : `${matches.length} of ${program.courses.length} courses`;
+        : `${matches.length} of ${activeCourses.length} courses`;
     noCourses.hidden = matches.length > 0;
 }
 
@@ -317,7 +317,7 @@ if (!program || !guidance) {
         search.focus();
     });
 
-    if (program.courses.length) {
+    if (program.courses.some((course) => !course.archived)) {
         renderCourses(initialSearch);
     } else {
         document.querySelector(".course-list-heading").hidden = true;

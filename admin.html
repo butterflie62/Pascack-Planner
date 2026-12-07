@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#12243a">
+    <title>Catalog administration | Pascack Planner</title>
+    <link href="./style.css" rel="stylesheet">
+    <style>
+        .admin-content {
+            padding-block: 2rem 4rem;
+        }
+
+        .admin-status {
+            margin: 0 0 1.25rem;
+            padding: 0.9rem 1rem;
+            border: 1px solid #cfd5dc;
+            background: #fff;
+        }
+
+        .admin-status.is-error {
+            border-color: #b42318;
+            color: #b42318;
+        }
+
+        .admin-toolbar,
+        .admin-course-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: end;
+            gap: 0.8rem;
+        }
+
+        .admin-toolbar {
+            margin-bottom: 1.5rem;
+        }
+
+        .admin-editor {
+            display: grid;
+            gap: 1rem;
+            max-width: 52rem;
+            padding: 1.25rem;
+            border: 1px solid #cfd5dc;
+            background: #fff;
+        }
+
+        .admin-editor[hidden] {
+            display: none;
+        }
+
+        #admin-course-form {
+            display: grid;
+            gap: 1rem;
+        }
+
+        .admin-editor label,
+        .admin-toolbar label {
+            display: grid;
+            flex: 1 1 14rem;
+            gap: 0.35rem;
+            color: var(--navy);
+            font-weight: 700;
+        }
+
+        .admin-editor input,
+        .admin-editor select,
+        .admin-editor textarea,
+        .admin-toolbar select {
+            width: 100%;
+            min-height: 44px;
+            padding: 0.6rem 0.7rem;
+            border: 1px solid #b9c3ce;
+            border-radius: 2px;
+            background: #fff;
+            color: var(--ink);
+            font: inherit;
+        }
+
+        .admin-editor textarea {
+            min-height: 7rem;
+            resize: vertical;
+        }
+
+        .admin-course-actions {
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .admin-course-note {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.85rem;
+        }
+
+        .admin-gate[hidden] {
+            display: none;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+    <script src="./supabase-config.js" defer></script>
+    <script src="./program-data.js" defer></script>
+    <script src="./student-data.js" defer></script>
+    <script src="./account-data.js" defer></script>
+    <script src="./site-auth.js" defer></script>
+    <script src="./admin.js" defer></script>
+</head>
+<body class="admin-page">
+    <header class="site-header">
+        <a class="brand" href="./index.html#home" aria-label="Pascack Planner home">
+            <span class="brand-mark" aria-hidden="true">P</span>
+            <span>Pascack <strong>Planner</strong></span>
+        </a>
+        <nav class="site-nav" aria-label="Main navigation">
+            <a href="./programs.html">Explore Courses</a>
+            <a href="./program-of-studies.html">Program of Studies</a>
+            <a href="./planner.html">My Pathway</a>
+            <a class="nav-signin" href="./planner.html#auth-panel">Sign in / Sign up</a>
+        </nav>
+    </header>
+
+    <main class="section-wrap admin-content">
+        <section class="admin-gate" id="admin-gate" aria-labelledby="admin-title">
+            <p class="eyebrow eyebrow-dark">Restricted access</p>
+            <h1 id="admin-title">Program of Studies administration</h1>
+            <p class="admin-status" id="admin-status" role="status" aria-live="polite">Checking your account…</p>
+            <a class="button button-outline" id="admin-sign-in-link" href="./planner.html#auth-panel" hidden>Sign in to continue</a>
+        </section>
+
+        <section class="admin-editor" id="admin-editor" aria-labelledby="admin-editor-title" hidden>
+            <div>
+                <p class="eyebrow eyebrow-dark">Verified administrator</p>
+                <h2 id="admin-editor-title">Manage the shared course catalog</h2>
+                <p class="admin-course-note">Removing a course archives it from student-facing lists while preserving existing student plans.</p>
+            </div>
+            <div class="admin-toolbar">
+                <label for="admin-program-select">Program
+                    <select id="admin-program-select"></select>
+                </label>
+                <label for="admin-course-select">Course
+                    <select id="admin-course-select"></select>
+                </label>
+                <button class="button button-outline" id="admin-add-course" type="button">Add class</button>
+            </div>
+            <form id="admin-course-form">
+                <label for="admin-course-title">Course title
+                    <input id="admin-course-title" name="title" type="text" maxlength="160" required>
+                </label>
+                <label for="admin-course-grades">Grades offered
+                    <input id="admin-course-grades" name="grades" type="text" maxlength="40" placeholder="9, 10, 11, 12">
+                </label>
+                <label for="admin-course-prerequisite">Prerequisite / placement information
+                    <textarea id="admin-course-prerequisite" name="prerequisite" maxlength="1000"></textarea>
+                </label>
+                <label for="admin-course-requirement">Graduation requirement
+                    <select id="admin-course-requirement" name="requirement"></select>
+                </label>
+                <div class="admin-course-actions">
+                    <button class="button button-quiet" id="admin-archive-course" type="button">Remove from program</button>
+                    <button class="button button-navy" id="admin-save-catalog" type="submit">Save catalog</button>
+                </div>
+            </form>
+            <p class="admin-status" id="admin-save-status" role="status" aria-live="polite"></p>
+        </section>
+    </main>
+</body>
+</html>

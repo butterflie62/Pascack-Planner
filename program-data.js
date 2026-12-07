@@ -967,3 +967,124 @@ window.PASCACK_PROGRAMS = [
     ]
   }
 ];
+
+window.PASCACK_PROGRAMS_BUILTIN = window.PASCACK_PROGRAMS.map((program) => ({
+    ...program,
+    courses: program.courses.map((course) => ({ ...course }))
+}));
+
+(() => {
+    const cacheKey = "pascack-program-catalog-v1";
+    const requirementIds = new Set([
+        "english",
+        "physicalEducation",
+        "mathematics",
+        "science",
+        "socialStudies",
+        "worldLanguages",
+        "arts",
+        "lifeCareers",
+        "financialLiteracy",
+        "electives"
+    ]);
+
+    function isCatalog(value) {
+        return Array.isArray(value) && value.every((program) =>
+            program
+            && typeof program.id === "string"
+            && typeof program.name === "string"
+            && Array.isArray(program.courses)
+            && program.courses.every((course) =>
+                course
+                && typeof course.title === "string"
+                && typeof course.grades === "string"
+                && typeof course.prerequisite === "string"
+                && (course.requirement === undefined || requirementIds.has(course.requirement))
+                && (course.archived === undefined || typeof course.archived === "boolean")
+            )
+        );
+    }
+
+    function gradeLevels(grades) {
+        const values = [];
+        for (const token of String(grades || "").split(/,|\s+and\s+/i)) {
+            const match = token.trim().match(/^(9|10|11|12)(?:\s*-\s*(9|10|11|12))?$/);
+            if (!match) continue;
+            const first = Number(match[1]);
+            const last = Number(match[2] || match[1]);
+            for (let grade = Math.min(first, last); grade <= Math.max(first, last); grade += 1) {
+                if (!values.includes(String(grade))) values.push(String(grade));
+            }
+        }
+        return values;
+    }
+
+    function showCatalogNotice(message) {
+        if (document.querySelector(".catalog-sync-notice")) return;
+        const notice = document.createElement("p");
+        notice.className = "catalog-sync-notice";
+        notice.setAttribute("role", "status");
+        notice.textContent = message;
+        (document.querySelector("main") || document.body).prepend(notice);
+    }
+
+    try {
+        const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+        if (isCatalog(cached?.programs)) {
+            window.PASCACK_PROGRAMS = cached.programs;
+        }
+    } catch (error) {
+        showCatalogNotice(`Could not load the saved course catalog: ${error.message}`);
+    }
+
+    window.PascackProgramCatalogCache = {
+        key: cacheKey,
+        isValid: isCatalog,
+        gradeLevels,
+        save(programs, updatedAt) {
+            if (!isCatalog(programs)) {
+                throw new Error("The course catalog has invalid data.");
+            }
+            localStorage.setItem(cacheKey, JSON.stringify({ programs, updatedAt }));
+            window.PASCACK_PROGRAMS = programs;
+        }
+    };
+
+    if (document.body.classList.contains("admin-page")) return;
+
+    const config = window.PASCACK_SUPABASE_CONFIG;
+    if (!config?.url || !config.anonKey || !window.supabase?.createClient) return;
+
+    const client = window.supabase.createClient(config.url, config.anonKey);
+    client.from("program_catalog")
+        .select("programs,updated_at")
+        .eq("id", "main")
+        .maybeSingle()
+        .then(({ data, error }) => {
+            if (error) {
+                showCatalogNotice("The shared course catalog could not be loaded. Showing the last saved catalog if available.");
+                console.error("Could not load the shared course catalog:", error.message);
+                return;
+            }
+            if (!data) return;
+            if (!isCatalog(data.programs)) {
+                showCatalogNotice("The shared course catalog contains invalid data. Showing the last saved catalog if available.");
+                console.error("The shared course catalog failed validation.");
+                return;
+            }
+            if (JSON.stringify(data.programs) === JSON.stringify(window.PASCACK_PROGRAMS)) return;
+
+            try {
+                window.PascackProgramCatalogCache.save(data.programs, data.updated_at);
+                window.location.reload();
+            } catch (cacheError) {
+                window.PASCACK_PROGRAMS = data.programs;
+                showCatalogNotice("The shared catalog was loaded but could not be cached. Refresh this page to use the latest catalog.");
+                console.error("Could not cache the shared course catalog:", cacheError.message);
+            }
+        })
+        .catch((error) => {
+            showCatalogNotice("The shared course catalog could not be loaded. Showing the last saved catalog if available.");
+            console.error("Could not load the shared course catalog:", error.message || error);
+        });
+})();

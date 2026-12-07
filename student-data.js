@@ -225,6 +225,13 @@
     }
 
     function requirementForCourse(subjectId, title) {
+        const catalogCourse = (window.PASCACK_PROGRAMS || [])
+            .find((program) => program.id === subjectId)
+            ?.courses.find((course) => course.title === title);
+        if (Object.hasOwn(requirementLabels, catalogCourse?.requirement)) {
+            return catalogCourse.requirement;
+        }
+
         const text = title.toLocaleLowerCase();
         if (subjectId === "english") return "english";
         if (subjectId === "social-studies") return "socialStudies";
@@ -262,7 +269,10 @@
                 status: course.status,
                 mark: course.mark || "",
                 credits: Number(course.credits) || 5,
-                requirement: course.requirement || requirementForCourse(course.subjectId, course.title)
+                requirement: course.requirementOverride
+                    ? course.requirement
+                    : requirementForCourse(course.subjectId, course.title),
+                requirementOverride: course.requirementOverride === true
             }))
         };
     }
@@ -277,7 +287,8 @@
             extraSlot: row.extraSlot === true,
             status: row.status,
             credits: Number.isFinite(Number(row.credits)) ? Number(row.credits) : 5,
-            requirement: row.requirement || ""
+            requirement: row.requirement || "",
+            requirementOverride: row.requirementOverride === true
         }));
     }
 
@@ -320,9 +331,11 @@
                 status,
                 mark: typeof row.mark === "string" ? row.mark.slice(0, 12) : "",
                 credits: Number.isFinite(Number(row.credits)) ? Number(row.credits) : 5,
-                requirement: Object.hasOwn(requirementLabels, row.requirement)
+                requirement: row.requirementOverride === true && Object.hasOwn(requirementLabels, row.requirement)
                     ? row.requirement
                     : requirementForCourse(subjectId, title),
+                requirementOverride: row.requirementOverride === true
+                    && Object.hasOwn(requirementLabels, row.requirement),
                 source: row.source === "transcript" ? "transcript" :
                     row.source === "manual" ? "manual" : "planned"
             };
@@ -425,7 +438,7 @@
 
     function addScheduleCourse(subjectId, title, grade, status = "planned") {
         const program = (window.PASCACK_PROGRAMS || []).find((item) => item.id === subjectId);
-        const course = program?.courses.find((item) => item.title === title);
+        const course = program?.courses.find((item) => item.title === title && !item.archived);
         if (!program || !course || !grades.includes(String(grade))) {
             throw new Error("That course could not be added to your plan.");
         }
@@ -455,7 +468,7 @@
 
     function findCourse(subjectId, title) {
         const program = (window.PASCACK_PROGRAMS || []).find((item) => item.id === subjectId);
-        return program?.courses.find((item) => item.title === title);
+        return program?.courses.find((item) => item.title === title && !item.archived);
     }
 
     function creditTotals(state) {
@@ -465,8 +478,11 @@
             const credits = Number(course.credits) || 0;
             const bucket = course.status === "planned" ? "planned" : "earned";
             totals[bucket] += credits;
-            if (course.requirement && totals.requirements[course.requirement]) {
-                totals.requirements[course.requirement][bucket] += credits;
+            const requirement = course.requirementOverride && Object.hasOwn(requirementLabels, course.requirement)
+                ? course.requirement
+                : requirementForCourse(course.subjectId, course.title);
+            if (requirement && totals.requirements[requirement]) {
+                totals.requirements[requirement][bucket] += credits;
             }
         }
         return totals;
