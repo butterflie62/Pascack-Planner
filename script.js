@@ -27,7 +27,7 @@ function renderMainCourseSearch(query) {
 
     const matches = programs.flatMap((program) =>
         program.courses
-            .filter((course) => normalizeCourseSearchText(
+            .filter((course) => !course.archived && normalizeCourseSearchText(
                 `${course.title} ${course.grades} ${course.prerequisite} ${program.name}`
             ).includes(term))
             .map((course) => ({ course, program }))

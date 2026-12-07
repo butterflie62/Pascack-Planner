@@ -36,7 +36,7 @@ function createResultCard(program, matchingInterestIds) {
 
     const keywordRegexes = matchingInterestIds.map((id) => interestMatches[id].keywords);
     const matches = program.courses
-        .filter((course) => keywordRegexes.some((regex) => regex.test(course.title)))
+        .filter((course) => !course.archived && keywordRegexes.some((regex) => regex.test(course.title)))
         .slice(0, 3);
 
     const courses = document.createElement("ul");
@@ -81,7 +81,7 @@ function showIdeas(values) {
     }
 
     const cards = programs
-        .filter((program) => matchingSubjects.has(program.id) && program.courses.length)
+        .filter((program) => matchingSubjects.has(program.id) && program.courses.some((course) => !course.archived))
         .map((program) => createResultCard(program, matchingSubjects.get(program.id)));
 
     resultIntro.textContent = "These are just starting points based on what you selected. Open a subject to browse all its courses.";

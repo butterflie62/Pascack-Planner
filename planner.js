@@ -87,16 +87,19 @@ const customCourseField = document.querySelector("#custom-course-field");
 const customCourseTitle = document.querySelector("#custom-course-title");
 const coursePickerError = document.querySelector("#course-picker-error");
 
-const catalogCourses = (window.PASCACK_PROGRAMS || []).flatMap((program) =>
+const allCatalogCourses = (window.PASCACK_PROGRAMS || []).flatMap((program) =>
     program.courses.map((course, index) => ({
         id: `${program.id}:${index}`,
         title: course.title,
         subjectId: program.id,
         subject: program.name,
         grades: course.grades || "",
-        prerequisite: course.prerequisite || ""
+        prerequisite: course.prerequisite || "",
+        requirement: course.requirement || "",
+        archived: course.archived === true
     }))
-).concat({
+);
+const catalogCourses = allCatalogCourses.filter((course) => !course.archived).concat({
     id: "pascack-period",
     title: "Pascack Period",
     subjectId: "pascack-period",
@@ -104,7 +107,8 @@ const catalogCourses = (window.PASCACK_PROGRAMS || []).flatMap((program) =>
     grades: "",
     prerequisite: ""
 });
-const coursesById = new Map(catalogCourses.map((course) => [course.id, course]));
+const coursesById = new Map(allCatalogCourses.map((course) => [course.id, course]));
+coursesById.set("pascack-period", catalogCourses.at(-1));
 const TRANSCRIPT_COURSE_ALIASES = new Map([
     ["Advanced Placement Literature and Composition", ["AP English Literature and Composition"]],
     ["Advanced Placement Language and Composition", ["AP Eng Lang/Com"]],
@@ -188,6 +192,7 @@ function createCourseRow(course = {}) {
             : course.source === "transcript" ? "completed" : "planned",
         credits: Number.isFinite(Number(course.credits)) ? Number(course.credits) : 5,
         requirement: typeof course.requirement === "string" ? course.requirement : "",
+        requirementOverride: course.requirementOverride === true,
         extraSlot: course.extraSlot === true
     };
 }
@@ -673,9 +678,7 @@ function appendCourseOptions(parent, courses) {
 
 function courseAvailableForGrade(course, grade) {
     if (course.id === "pascack-period") return true;
-    return course.grades
-        .split(/\s*,\s*|\s+and\s+/i)
-        .includes(String(grade));
+    return PascackProgramCatalogCache.gradeLevels(course.grades).includes(String(grade));
 }
 
 function courseCanBeRepeated(course) {
@@ -1045,7 +1048,7 @@ function commonStartingCourses() {
     return (commonCourses[currentGrade] || []).flatMap(([subjectId, matcher]) => {
         const course = catalogCourses.find((item) =>
             item.subjectId === subjectId && matcher.test(item.title) &&
-            (item.grades || "").split(",").map((grade) => grade.trim()).includes(String(currentGrade))
+            PascackProgramCatalogCache.gradeLevels(item.grades).includes(String(currentGrade))
         );
         return course && !planCourses.some((row) => row.courseId === course.id && row.grade === currentGrade)
             ? [{ course, reason: "A common core starting point" }]
@@ -1071,7 +1074,7 @@ function recommendations() {
         business: ["business-education", "family-consumer-sciences", "technology-education"]
     };
     const eligible = catalogCourses.filter((course) =>
-        (course.grades || "").split(",").map((grade) => grade.trim()).includes(String(currentGrade)) &&
+        PascackProgramCatalogCache.gradeLevels(course.grades).includes(String(currentGrade)) &&
         !planCourses.some((row) => row.courseId === course.id && row.grade === currentGrade)
     ).map((course) => {
         const hasSatisfiedPrerequisite = Boolean(course.prerequisite && prerequisiteSatisfied(course));
@@ -1237,7 +1240,7 @@ function possibleNextCourses(course) {
         candidate.prerequisite &&
         gradePattern.test(candidate.prerequisite.toLocaleLowerCase()) &&
         subjectPattern.test(candidate.prerequisite) &&
-        (candidate.grades || "").split(",").some((grade) => Number(grade.trim()) > currentGrade)
+        PascackProgramCatalogCache.gradeLevels(candidate.grades).some((grade) => Number(grade) > currentGrade)
     ).slice(0, 2);
 }
 

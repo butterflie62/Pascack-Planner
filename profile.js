@@ -43,6 +43,7 @@ function fillCoursePicker() {
     const program = window.PASCACK_PROGRAMS.find((item) => item.id === subjectPicker.value);
     coursePicker.replaceChildren();
     for (const course of program?.courses || []) {
+        if (course.archived) continue;
         const option = document.createElement("option");
         option.value = course.title;
         option.textContent = course.title;
@@ -208,6 +209,42 @@ function renderClasses() {
                         if (courseKey === key) delete schedule[slot];
                     }
                 }
+            }
+            course.status = status.value;
+            course.mark = mark.value.trim();
+            course.credits = Number(credits.value) || 0;
+            course.requirement = requirement.value;
+            
+        };
+        for (const control of [grade, status, mark, credits]) {
+            control.addEventListener("change", saveRecord);
+        }
+        requirement.addEventListener("change", () => {
+            course.requirementOverride = requirement.value !== defaultRequirement;
+            saveRecord();
+        });
+        controls.append(grade, status, mark, credits, requirement);
+        const remove = document.createElement("button");
+        remove.className = "button button-quiet";
+        remove.type = "button";
+        remove.textContent = "Remove";
+        remove.addEventListener("click", () => {
+            delete studentState.classes[key];
+            for (const plan of Object.values(studentState.maps)) {
+                for (const [subjectId, keys] of Object.entries(plan)) {
+                    plan[subjectId] = keys.filter((courseKey) => courseKey !== key);
+                }
+            }
+            for (const schedule of Object.values(studentState.schedule)) {
+                for (const [slot, courseKey] of Object.entries(schedule)) {
+                    if (courseKey === key) delete schedule[slot];
+                }
+            }
+            saveStudentState();
+            renderClasses();
+        });
+        item.append(details, controls, remove);
+        list.append(item);
                 saveStudentState();
                 renderClasses();
             });
