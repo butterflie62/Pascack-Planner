@@ -2480,10 +2480,75 @@ a {
     align-items: center;
 }
 
-.year-plan-table-wrap {
+.four-year-roadmap-wrap {
     overflow-x: auto;
     margin-top: 1rem;
     border: 1px solid #e6e3dc;
+    scroll-snap-type: x proximity;
+}
+
+.roadmap-scroll-hint {
+    margin: 0.75rem 0 0;
+    color: var(--muted);
+    font-size: 0.78rem;
+}
+
+.four-year-roadmap {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(280px, 1fr));
+    gap: 0.75rem;
+    min-width: max(100%, 1156px);
+    padding: 0.75rem;
+    align-items: start;
+}
+
+.year-plan-column {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    border: 1px solid #dfe4e8;
+    border-radius: 3px;
+    background: #fff;
+    scroll-snap-align: start;
+}
+
+.year-plan-column-header {
+    display: flex;
+    min-height: 84px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-bottom: 1px solid #dfe4e8;
+    background: #f0f3f5;
+}
+
+.year-plan-column-heading {
+    display: grid;
+    justify-items: start;
+    gap: 0.4rem;
+}
+
+.year-plan-column-heading h4 {
+    margin: 0;
+    color: var(--navy);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.2rem;
+    font-weight: 400;
+}
+
+.year-plan-column-header .button {
+    min-height: 38px;
+    padding: 0.45rem 0.55rem;
+    font-size: 0.68rem;
+}
+
+.year-plan-course-list {
+    display: grid;
+    min-height: 5rem;
+    align-content: start;
+    gap: 0.6rem;
+    padding: 0.65rem;
 }
 
 .year-plan-badge,
@@ -2505,55 +2570,52 @@ a {
     color: #44583a;
 }
 
-.year-plan-table {
-    width: 100%;
-    min-width: 700px;
-    border-collapse: collapse;
-    background: #fff;
-    text-align: left;
+.year-plan-course-row {
+    display: grid;
+    min-width: 0;
+    gap: 0.5rem;
+    padding: 0.65rem;
+    border: 1px solid #e0e5e8;
+    border-left: 4px solid var(--subject-accent, #9aa8b2);
+    border-radius: 2px;
+    background: var(--subject-soft, #fff);
 }
 
-.year-plan-table caption {
-    padding: 0.8rem 1rem;
+.year-plan-course-subject {
     color: var(--muted);
-    font-size: 0.75rem;
-    text-align: left;
+    font-size: 0.68rem;
 }
 
-.year-plan-table th,
-.year-plan-table td {
-    padding: 0.65rem 0.75rem;
-    border-bottom: 1px solid #e6e3dc;
-    vertical-align: top;
-    font-size: 0.78rem;
+.year-plan-course-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
 }
 
-.year-plan-table thead th {
-    background: var(--navy);
-    color: #fff;
+.year-plan-course-field {
+    display: grid;
+    min-width: 0;
+    gap: 0.25rem;
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.year-plan-course-field .plan-grade-select,
+.year-plan-course-field .plan-status-select {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0.4rem;
     font-size: 0.72rem;
 }
 
-.year-plan-table .year-plan-group-row th {
-    background: #f0f3f5;
-    color: var(--navy);
-    font-size: 0.82rem;
-    text-align: left;
+.year-plan-card-source {
+    justify-self: start;
 }
 
-.year-plan-group-row .year-plan-badge {
-    margin-left: 0.5rem;
-    vertical-align: middle;
-}
-
-.year-plan-course-cell {
-    min-width: 275px;
-}
-
-.year-plan-course-cell .sheet-course-field {
-    display: grid;
-    min-width: 0;
-    gap: 0.35rem;
+.year-plan-course-row .sheet-remove {
+    justify-self: start;
 }
 
 .sheet-course-filters {
@@ -2693,9 +2755,9 @@ a {
     text-align: center;
 }
 
-.year-plan-table .sheet-add {
-    display: inline-block;
-    padding: 0.25rem 0;
+.year-plan-column > .sheet-add {
+    align-self: flex-start;
+    margin: 0 0.65rem 0.65rem;
 }
 
 .planner-danger-zone {

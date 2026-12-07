@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#12243a">
-    <title>My Four-Year Plan | Pascack Planner</title>
+    <title>My Pathway | Pascack Planner</title>
     <link href="./style.css" rel="stylesheet">
     <style>
         .sheet-course-search-results {
@@ -149,10 +149,9 @@
             <span>Pascack <strong>Planner</strong></span>
         </a>
         <nav class="site-nav" aria-label="Main navigation">
-            <a href="./planner.html" aria-current="page">Build Schedule</a>
+            <a href="./planner.html" aria-current="page">My Pathway</a>
             <a href="./interests.html">Explore Interests</a>
             <a href="./programs.html">Program of Studies</a>
-            <a href="./roadmap.html">My Pathway</a>
             <a href="./profile.html">Student Record</a>
             <a class="nav-signin" href="#auth-panel">Sign in / Sign up</a>
         </nav>
@@ -163,8 +162,8 @@
             <div class="program-hero-inner section-wrap">
                 <a class="back-link" href="./programs.html"><span aria-hidden="true">←</span> Course guide</a>
                 <p class="eyebrow">Your courses, your next steps</p>
-                <h1 id="planner-title">My four-year plan</h1>
-                <p class="program-intro">Start with your grade, add classes you’ve taken, and build a draft schedule. Sign in only when you want to save across devices.</p>
+                <h1 id="planner-title">My course pathway</h1>
+                <p class="program-intro">Track graduation progress, add classes across Grades 9–12, and save named versions of your pathway. Sign in only when you want to sync across devices.</p>
             </div>
         </section>
 
@@ -173,7 +172,7 @@
                 <div class="planner-toolbar">
                     <div>
                         <p class="eyebrow eyebrow-dark" id="plan-storage-label">Private draft on this device</p>
-                        <h2 id="plan-heading">Build your four-year schedule.</h2>
+                        <h2 id="plan-heading">Plan your four-year pathway.</h2>
                         <p class="planner-copy" id="signed-in-email"></p>
                     </div>
                     <div class="planner-toolbar-actions">
@@ -208,29 +207,29 @@
                     <div class="plan-options-heading">
                         <div>
                             <p class="eyebrow eyebrow-dark">Compare different possibilities</p>
-                            <h3 id="plan-options-title">Plan options and goals</h3>
+                            <h3 id="plan-options-title">Saved pathway maps and goals</h3>
                         </div>
-                        <p class="planner-copy">Saved versions stay unchanged while you edit. Update the selected option or save your draft as a new version, then switch between options anytime.</p>
+                        <p class="planner-copy">Create named maps with different course mixes. Saved maps stay unchanged while you edit; update one or save a new map, then switch between maps anytime.</p>
                     </div>
                     <div class="plan-options-controls">
                         <label class="planner-field" for="plan-option-picker">
-                            <span>Saved plan options</span>
+                            <span>Saved maps</span>
                             <select id="plan-option-picker">
-                                <option value="">No saved options yet</option>
+                                <option value="">No saved maps yet</option>
                             </select>
                         </label>
                         <label class="planner-field" for="plan-option-name">
-                            <span>Name this version</span>
+                            <span>Name this map</span>
                             <input id="plan-option-name" type="text" maxlength="40" placeholder="e.g. Arts focus">
                         </label>
                         <div class="planner-actions plan-option-actions">
-                            <button class="button button-outline" id="update-plan-option" type="button" disabled>Update selected option</button>
-                            <button class="button button-outline" id="save-plan-option" type="button">Save as new option</button>
-                            <button class="button button-outline" id="load-plan-option" type="button" disabled>Load saved option</button>
-                            <button class="button button-quiet" id="delete-plan-option" type="button" disabled>Delete selected</button>
+                            <button class="button button-outline" id="update-plan-option" type="button" disabled>Update selected map</button>
+                            <button class="button button-outline" id="save-plan-option" type="button">Save as new map</button>
+                            <button class="button button-outline" id="load-plan-option" type="button" disabled>Load saved map</button>
+                            <button class="button button-quiet" id="delete-plan-option" type="button" disabled>Delete selected map</button>
                         </div>
                     </div>
-                    <div id="plan-option-comparison" class="plan-option-comparison" aria-label="Saved plan option comparison"></div>
+                    <div id="plan-option-comparison" class="plan-option-comparison" aria-label="Saved pathway map comparison"></div>
                     <div class="plan-goals-controls">
                         <label class="planner-field" for="plan-focus">
                             <span>Pathway focus</span>
@@ -256,7 +255,7 @@
                 </section>
 
                 <div class="planner-empty-state" id="planner-empty-state">
-                    <strong>Your schedule starts here.</strong>
+                    <strong>Your pathway starts here.</strong>
                     <span>Choose your grade, add a few classes you’ve taken or are taking, and we’ll help you see possible next steps.</span>
                     <a class="text-link" href="#quick-class-form">Add your first class <span aria-hidden="true">→</span></a>
                 </div>
@@ -356,7 +355,7 @@
                     <div class="sheet-heading">
                         <div>
                             <p class="eyebrow eyebrow-dark">Step 4 · Shape your draft</p>
-                            <h3 id="sheet-title">Your four-year schedule</h3>
+                            <h3 id="sheet-title">Your Grades 9–12 roadmap</h3>
                         </div>
                         <div class="planner-actions">
                             <button class="button button-outline" id="download-csv-button" type="button">Download CSV</button>
@@ -367,20 +366,19 @@
                     <p class="planner-copy">When adding a course, search by title or subject and filter by subject, course type, or grade availability. Use the custom course option for a class that does not appear in the catalog.</p>
                     <p class="planner-copy">This is a draft, not a placement or graduation audit. Check course prerequisites and availability with your counselor.</p>
                     <p class="planner-status" id="plan-status" role="status" aria-live="polite"></p>
-                    <div class="year-plan-table-wrap" role="region" aria-label="Editable four-year course spreadsheet" tabindex="0">
-                        <table class="year-plan-table">
-                            <caption>Choose a subject first, then select a matching course. Courses are grouped by grade; scroll horizontally to view all columns.</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Course</th>
-                                    <th scope="col">Grade</th>
-                                    <th scope="col">Subject</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody id="year-plan-grid"></tbody>
-                        </table>
+                    <div class="roadmap-legend" aria-label="Course subject colors">
+                        <span><i class="legend-swatch subject-english"></i>English / ELA</span>
+                        <span><i class="legend-swatch subject-mathematics"></i>Mathematics</span>
+                        <span><i class="legend-swatch subject-science"></i>Science</span>
+                        <span><i class="legend-swatch subject-social-studies"></i>History / Social Studies</span>
+                        <span><i class="legend-swatch subject-world-languages"></i>World Languages</span>
+                        <span><i class="legend-swatch subject-art"></i>Arts</span>
+                        <span><i class="legend-swatch subject-health-physical-education"></i>Health / PE</span>
+                        <span><i class="legend-swatch subject-other-programs"></i>Other electives</span>
+                    </div>
+                    <p class="roadmap-scroll-hint">Scroll to the right to follow your pathway from Grade 9 through Grade 12.</p>
+                    <div class="four-year-roadmap-wrap" role="region" aria-label="Editable Grades 9 through 12 course roadmap" tabindex="0">
+                        <div id="year-plan-grid" class="four-year-roadmap"></div>
                     </div>
                 </section>
 

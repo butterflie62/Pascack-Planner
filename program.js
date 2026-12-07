@@ -247,7 +247,7 @@ function courseCard(course) {
             const addButton = document.createElement("button");
             addButton.type = "button";
             addButton.className = "button button-outline course-plan-add";
-            addButton.textContent = "Add to Build Schedule";
+            addButton.textContent = "Add to My Pathway";
             addButton.addEventListener("click", () => {
                 try {
                     const alreadyPlanned = window.StudentPlanner.schedulePlan().courses.some((item) =>

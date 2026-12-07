@@ -114,7 +114,7 @@ function createCourseResult(program, course) {
         const addButton = document.createElement("button");
         addButton.type = "button";
         addButton.className = "button button-outline";
-        addButton.textContent = "Add to Build Schedule";
+        addButton.textContent = "Add to My Pathway";
         addButton.addEventListener("click", () => {
             try {
                 const grade = Number(gradeSelect.value);

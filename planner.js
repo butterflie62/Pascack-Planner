@@ -202,7 +202,7 @@ function renderPlanOptionControls() {
     planOptionPicker.replaceChildren();
     const prompt = document.createElement("option");
     prompt.value = "";
-    prompt.textContent = savedOptions.length ? "Choose a saved option" : "No saved options yet";
+    prompt.textContent = savedOptions.length ? "Choose a saved map" : "No saved maps yet";
     planOptionPicker.append(prompt);
     for (const planOption of savedOptions) {
         const option = document.createElement("option");
@@ -665,7 +665,7 @@ function appendCourseOptions(parent, courses) {
             const option = document.createElement("option");
             option.value = course.id;
             option.textContent = course.title;
-            select.append(option);
+            group.append(option);
         }
         parent.append(group);
     }
@@ -1333,7 +1333,7 @@ function savePlanOption() {
         planOptionName.value = "";
         planDirty = true;
         renderPlanOptionControls();
-        setStatus(planStatus, `“${savedOption.name}” is saved on this device. Save plan to sync it to your account.`);
+        setStatus(planStatus, `“${savedOption.name}” map is saved on this device. Save plan to sync it to your account.`);
     } catch (error) {
         setStatus(planStatus, error.message, true);
     }
@@ -1349,7 +1349,7 @@ function updateSelectedPlanOption() {
         savedPlanOptions = result.planOptions;
         planDirty = true;
         renderPlanOptionControls();
-        setStatus(planStatus, "The selected plan option was updated on this device. Save plan to sync it to your account.");
+        setStatus(planStatus, "The selected map was updated on this device. Save plan to sync it to your account.");
     } catch (error) {
         setStatus(planStatus, error.message, true);
     }
@@ -1368,7 +1368,7 @@ function switchPlanOption() {
         currentGradeSelect.value = String(currentGrade);
         quickGradeSelect.value = String(currentGrade);
         renderPlan();
-        setDirty(`Switched to “${selectedOption.name}”.`);
+        setDirty(`Switched to the “${selectedOption.name}” map.`);
     } catch (error) {
         setStatus(planStatus, error.message, true);
     }
@@ -1384,7 +1384,7 @@ function deleteSelectedPlanOption() {
         savedPlanOptions = result.planOptions;
         StudentPlanner.saveSchedulePlan(currentGrade, planCourses, currentPlanSettings());
         renderPlanOptionControls();
-        setStatus(planStatus, `“${selectedOption.name}” was deleted. Your current draft is unchanged.`);
+        setStatus(planStatus, `The “${selectedOption.name}” map was deleted. Your current draft is unchanged.`);
     } catch (error) {
         setStatus(planStatus, error.message, true);
     }
@@ -1394,16 +1394,24 @@ function renderPlan() {
     yearPlanGrid.replaceChildren();
     for (let grade = 9; grade <= 12; grade += 1) {
         const history = grade < currentGrade;
-        const heading = document.createElement("tr");
-        heading.className = "year-plan-group-row";
-        const headingCell = document.createElement("th");
-        headingCell.scope = "rowgroup";
-        headingCell.colSpan = 4;
-        headingCell.textContent = `Grade ${grade}`;
+        const column = document.createElement("section");
+        column.className = "year-plan-column";
+        column.setAttribute("aria-labelledby", `year-plan-grade-${grade}`);
+        const heading = document.createElement("div");
+        heading.className = "year-plan-column-header";
+        const headingCopy = document.createElement("div");
+        headingCopy.className = "year-plan-column-heading";
+        const title = document.createElement("h4");
+        title.id = `year-plan-grade-${grade}`;
+        title.textContent = `Grade ${grade}`;
         const badge = document.createElement("span");
         badge.className = `year-plan-badge${history ? " is-history" : ""}`;
         badge.textContent = history ? "Transcript history" : grade === currentGrade ? "Current year" : "Plan ahead";
-        headingCell.append(badge);
+        headingCopy.append(title, badge);
+        heading.append(headingCopy);
+        const courseList = document.createElement("div");
+        courseList.className = "year-plan-course-list";
+
         if (history) {
             const editButton = document.createElement("button");
             const isEditing = historyEditGrades.has(grade);
@@ -1416,20 +1424,15 @@ function renderPlan() {
                 else historyEditGrades.add(grade);
                 renderPlan();
             });
-            headingCell.append(editButton);
+            heading.append(editButton);
         }
-        heading.append(headingCell);
-        yearPlanGrid.append(heading);
 
         const coursesForYear = planCourses.filter((course) => course.grade === grade);
-        if (!coursesForYear.length) {
-            const emptyRow = document.createElement("tr");
-            const empty = document.createElement("td");
+        if (!coursesForYear.length && history && !historyEditGrades.has(grade)) {
+            const empty = document.createElement("p");
             empty.className = "sheet-empty";
             empty.textContent = history ? "No courses added for this year yet." : "Add courses to start planning.";
-            empty.colSpan = 4;
-            emptyRow.append(empty);
-            yearPlanGrid.append(emptyRow);
+            courseList.append(empty);
         }
         const regularCourses = coursesForYear.filter((course) => !course.extraSlot);
         const extraSlots = coursesForYear.filter((course) => course.extraSlot);
@@ -1446,32 +1449,20 @@ function renderPlan() {
         const locked = history && !isEditingHistory;
 
         for (const [index, course] of visibleSlots.entries()) {
-            const row = document.createElement("tr");
+            const row = document.createElement("article");
             row.className = "year-plan-course-row";
             const isStoredSlot = planCourses.includes(course);
             const isEmptySlot = !course.courseId && !course.customTitle;
-            const courseCell = document.createElement("td");
-            courseCell.className = "year-plan-course-cell";
-            const subjectCell = document.createElement("td");
-            const coursePicker = addCourseSelect(course, locked, index + 1);
-            subjectCell.append(coursePicker.subjectSelect);
-            courseCell.append(coursePicker.courseField);
             const catalogCourse = coursesById.get(course.courseId);
-            subjectCell.textContent = catalogCourse?.subject || (course.customTitle ? "Custom course" : "—");
-            courseCell.append(addCourseSelect(course, locked, index + 1, () => {
-                if (!planCourses.includes(course) && (course.courseId || course.customTitle)) {
-                    planCourses.push(course);
-                }
-                const selectedCourse = coursesById.get(course.courseId);
-                subjectCell.textContent = selectedCourse?.subject || (course.customTitle ? "Custom course" : "—");
-                gradeSelect.disabled = locked;
-                gradeSelect.setAttribute("aria-label", `Grade for ${selectedCourse?.title || course.customTitle || "course"}`);
-            }));
+            if (catalogCourse) row.classList.add(`subject-${catalogCourse.subjectId}`);
+            const subject = document.createElement("small");
+            subject.className = "year-plan-course-subject";
+            subject.textContent = catalogCourse?.subject || (course.customTitle ? "Custom course" : "");
+            subject.hidden = !catalogCourse && !course.customTitle;
 
-            const gradeCell = document.createElement("td");
             const gradeSelect = document.createElement("select");
             gradeSelect.className = "plan-grade-select";
-            gradeSelect.setAttribute("aria-label", `Grade for ${catalogCourse?.title || course.customTitle || "course"}`);
+            gradeSelect.setAttribute("aria-label", `Grade for ${catalogCourse?.title || course.customTitle || `Grade ${grade} course slot`}`);
             gradeSelect.disabled = locked || isEmptySlot;
             for (let courseGrade = 9; courseGrade <= 12; courseGrade += 1) {
                 const option = document.createElement("option");
@@ -1486,9 +1477,7 @@ function renderPlan() {
                 renderPlan();
                 setDirty();
             });
-            gradeCell.append(gradeSelect);
 
-            const sourceCell = document.createElement("td");
             const statusSelect = document.createElement("select");
             statusSelect.className = "plan-status-select";
             statusSelect.setAttribute("aria-label", `Status for ${catalogCourse?.title || course.customTitle || `Grade ${grade} course slot`}`);
@@ -1510,15 +1499,41 @@ function renderPlan() {
                 renderPlan();
                 setDirty();
             });
-            sourceCell.append(statusSelect);
+
+            const courseControls = document.createElement("div");
+            courseControls.className = "year-plan-course-controls";
+            const gradeField = document.createElement("label");
+            gradeField.className = "year-plan-course-field";
+            gradeField.append("Grade", gradeSelect);
+            const statusField = document.createElement("label");
+            statusField.className = "year-plan-course-field";
+            statusField.append("Status", statusSelect);
+            courseControls.append(gradeField, statusField);
+
+            const coursePicker = addCourseSelect(course, locked, index + 1, () => {
+                if (!planCourses.includes(course) && (course.courseId || course.customTitle)) {
+                    planCourses.push(course);
+                }
+                const selectedCourse = coursesById.get(course.courseId);
+                for (const className of [...row.classList]) {
+                    if (className.startsWith("subject-")) row.classList.remove(className);
+                }
+                const subjectId = selectedCourse?.subjectId || course.subjectId;
+                if (subjectId) row.classList.add(`subject-${subjectId}`);
+                subject.textContent = selectedCourse?.subject || (course.customTitle ? "Custom course" : "Choose a course");
+                subject.hidden = false;
+                gradeSelect.disabled = locked;
+                statusSelect.disabled = locked;
+                gradeSelect.setAttribute("aria-label", `Grade for ${selectedCourse?.title || course.customTitle || "course"}`);
+            });
+            row.append(coursePicker, subject, courseControls);
             if (course.source === "transcript") {
                 const source = document.createElement("small");
-                source.className = "sheet-source";
+                source.className = "sheet-source year-plan-card-source";
                 source.textContent = "Transcript";
-                sourceCell.append(source);
+                row.append(source);
             }
 
-            const actionCell = document.createElement("td");
             if (isStoredSlot) {
                 const removeButton = document.createElement("button");
                 removeButton.className = "sheet-remove";
@@ -1531,28 +1546,24 @@ function renderPlan() {
                     renderPlan();
                     setDirty();
                 });
-                actionCell.append(removeButton);
+                row.append(removeButton);
             }
-            row.append(courseCell, gradeCell, subjectCell, sourceCell, actionCell);
-            yearPlanGrid.append(row);
+            courseList.append(row);
         }
 
         const addButton = document.createElement("button");
         addButton.className = "sheet-add";
         addButton.type = "button";
         addButton.textContent = "+ Add another slot";
+        addButton.setAttribute("aria-label", `Add another course slot to Grade ${grade}`);
         addButton.disabled = locked;
         addButton.addEventListener("click", () => {
             planCourses.push(createCourseRow({ grade, source: "planned", extraSlot: true }));
             renderPlan();
             setDirty();
         });
-        const addRow = document.createElement("tr");
-        const addCell = document.createElement("td");
-        addCell.colSpan = 5;
-        addCell.append(addButton);
-        addRow.append(addCell);
-        yearPlanGrid.append(addRow);
+        column.append(heading, courseList, addButton);
+        yearPlanGrid.append(column);
     }
     renderRequirementProgress();
     renderRecommendations();
