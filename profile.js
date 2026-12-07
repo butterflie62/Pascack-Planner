@@ -55,79 +55,158 @@ function renderClasses() {
     const list = document.querySelector("#class-list");
     list.replaceChildren();
     const entries = Object.entries(studentState.classes);
-    if (!entries.length) {
-        list.textContent = "No completed or current classes added yet.";
-        return;
-    }
-    for (const [key, course] of entries) {
-        const item = document.createElement("article");
-        item.className = "student-class-item";
-        const details = document.createElement("div");
-        const title = document.createElement("strong");
-        title.textContent = course.title;
-        const meta = document.createElement("span");
-        meta.textContent = course.subjectName;
-        details.append(title, meta);
-        const controls = document.createElement("div");
-        controls.className = "class-record-controls";
-        const grade = document.createElement("select");
-        grade.setAttribute("aria-label", `Grade level for ${course.title}`);
-        for (const value of StudentPlanner.grades) {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = `Grade ${value}`;
-            grade.append(option);
+    for (const gradeValue of StudentPlanner.grades) {
+        const column = document.createElement("section");
+        column.className = "student-record-grade";
+        const heading = document.createElement("div");
+        heading.className = "student-record-grade-heading";
+        const title = document.createElement("h3");
+        title.id = `student-record-grade-${gradeValue}`;
+        title.textContent = `Grade ${gradeValue}`;
+        column.setAttribute("aria-labelledby", title.id);
+        const courses = entries
+            .filter(([, course]) => String(course.grade) === gradeValue)
+            .sort((first, second) => first[1].title.localeCompare(second[1].title));
+        const count = document.createElement("span");
+        count.textContent = `${courses.length} ${courses.length === 1 ? "class" : "classes"}`;
+        heading.append(title, count);
+        const courseList = document.createElement("div");
+        courseList.className = "student-record-course-list";
+
+        if (!courses.length) {
+            const empty = document.createElement("p");
+            empty.className = "student-record-empty";
+            empty.textContent = "No classes recorded yet.";
+            courseList.append(empty);
         }
-        grade.value = course.grade;
-        const status = document.createElement("select");
-        status.setAttribute("aria-label", `Completion status for ${course.title}`);
-        for (const value of ["completed", "current", "planned"]) {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = value === "completed" ? "Completed" : value === "current" ? "Current" : "Planned";
-            status.append(option);
-        }
-        status.value = course.status;
-        const mark = document.createElement("input");
-        mark.type = "text";
-        mark.maxLength = 12;
-        mark.placeholder = "Grade";
-        mark.value = course.mark || "";
-        mark.setAttribute("aria-label", `Grade earned in ${course.title}`);
-        const credits = document.createElement("input");
-        credits.type = "number";
-        credits.min = "0";
-        credits.max = "30";
-        credits.step = "0.5";
-        credits.value = course.credits || 0;
-        credits.setAttribute("aria-label", `Credits for ${course.title}`);
-        const requirement = document.createElement("select");
-        requirement.setAttribute("aria-label", `Graduation requirement for ${course.title}`);
-        for (const [id, label] of Object.entries(StudentPlanner.requirementLabels)) {
-            const option = document.createElement("option");
-            option.value = id;
-            option.textContent = label;
-            requirement.append(option);
-        }
-        const defaultRequirement = StudentPlanner.requirementForCourse(course.subjectId, course.title);
-        requirement.value = course.requirementOverride ? course.requirement : defaultRequirement;
-        const saveRecord = () => {
-            const updatedGrade = grade.value;
-            if (updatedGrade !== course.grade) {
-                const updatedKey = StudentPlanner.courseKey({ subjectId: course.subjectId, title: course.title }, updatedGrade);
+
+        for (const [key, course] of courses) {
+            const item = document.createElement("article");
+            item.className = `student-class-item subject-${course.subjectId}`;
+            const header = document.createElement("div");
+            header.className = "student-class-heading";
+            const details = document.createElement("div");
+            details.className = "student-class-summary";
+            const courseTitle = document.createElement("strong");
+            courseTitle.textContent = course.title;
+            const meta = document.createElement("small");
+            const creditValue = Number(course.credits) || 0;
+            meta.textContent = [
+                course.subjectName,
+                course.mark ? `Grade: ${course.mark}` : "",
+                `${Number.isInteger(creditValue) ? creditValue : creditValue.toFixed(1)} credits`
+            ].filter(Boolean).join(" · ");
+            details.append(courseTitle, meta);
+            const status = document.createElement("span");
+            status.className = `student-class-status status-${course.status}`;
+            status.textContent = course.status === "completed" ? "Completed" :
+                course.status === "current" ? "Current" : "Planned";
+            header.append(details, status);
+
+            const controls = document.createElement("div");
+            controls.className = "class-record-controls";
+            const grade = document.createElement("select");
+            grade.setAttribute("aria-label", `Grade level for ${course.title}`);
+            for (const value of StudentPlanner.grades) {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = `Grade ${value}`;
+                grade.append(option);
+            }
+            grade.value = String(course.grade);
+            const statusControl = document.createElement("select");
+            statusControl.setAttribute("aria-label", `Completion status for ${course.title}`);
+            for (const value of ["completed", "current", "planned"]) {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = value === "completed" ? "Completed" : value === "current" ? "Current" : "Planned";
+                statusControl.append(option);
+            }
+            statusControl.value = course.status;
+            const mark = document.createElement("input");
+            mark.type = "text";
+            mark.maxLength = 12;
+            mark.placeholder = "Grade earned";
+            mark.value = course.mark || "";
+            mark.setAttribute("aria-label", `Grade earned in ${course.title}`);
+            const credits = document.createElement("input");
+            credits.type = "number";
+            credits.min = "0";
+            credits.max = "30";
+            credits.step = "0.5";
+            credits.value = course.credits || 0;
+            credits.setAttribute("aria-label", `Credits for ${course.title}`);
+            const requirement = document.createElement("select");
+            requirement.setAttribute("aria-label", `Graduation requirement for ${course.title}`);
+            for (const [id, label] of Object.entries(StudentPlanner.requirementLabels)) {
+                const option = document.createElement("option");
+                option.value = id;
+                option.textContent = label;
+                requirement.append(option);
+            }
+            requirement.value = course.requirement || "electives";
+            const field = (label, control) => {
+                const wrapper = document.createElement("label");
+                wrapper.className = "class-record-field";
+                wrapper.append(label, control);
+                return wrapper;
+            };
+            controls.append(
+                field("School year", grade),
+                field("Status", statusControl),
+                field("Grade earned", mark),
+                field("Credits", credits),
+                field("Requirement", requirement)
+            );
+            const saveRecord = () => {
+                const updatedGrade = grade.value;
+                if (updatedGrade !== course.grade) {
+                    const updatedKey = StudentPlanner.courseKey({ subjectId: course.subjectId, title: course.title }, updatedGrade);
+                    delete studentState.classes[key];
+                    course.grade = updatedGrade;
+                    course.key = updatedKey;
+                    studentState.classes[updatedKey] = course;
+                    for (const plan of Object.values(studentState.maps)) {
+                        for (const keys of Object.values(plan)) {
+                            const index = keys.indexOf(key);
+                            if (index >= 0) keys[index] = updatedKey;
+                        }
+                    }
+                    for (const schedule of Object.values(studentState.schedule)) {
+                        for (const [slot, courseKey] of Object.entries(schedule)) {
+                            if (courseKey === key) schedule[slot] = updatedKey;
+                        }
+                    }
+                }
+                course.status = statusControl.value;
+                course.mark = mark.value.trim();
+                course.credits = Number(credits.value) || 0;
+                course.requirement = requirement.value;
+                saveStudentState();
+                renderClasses();
+            };
+            for (const control of [grade, statusControl, mark, credits, requirement]) {
+                control.addEventListener("change", saveRecord);
+            }
+            const edit = document.createElement("details");
+            edit.className = "student-class-editor";
+            const editSummary = document.createElement("summary");
+            editSummary.textContent = "Edit class details";
+            edit.append(editSummary, controls);
+            const remove = document.createElement("button");
+            remove.className = "button button-quiet";
+            remove.type = "button";
+            remove.textContent = "Remove class";
+            remove.addEventListener("click", () => {
                 delete studentState.classes[key];
-                course.grade = updatedGrade;
-                course.key = updatedKey;
-                studentState.classes[updatedKey] = course;
                 for (const plan of Object.values(studentState.maps)) {
-                    for (const keys of Object.values(plan)) {
-                        const index = keys.indexOf(key);
-                        if (index >= 0) keys[index] = updatedKey;
+                    for (const [subjectId, keys] of Object.entries(plan)) {
+                        plan[subjectId] = keys.filter((courseKey) => courseKey !== key);
                     }
                 }
                 for (const schedule of Object.values(studentState.schedule)) {
                     for (const [slot, courseKey] of Object.entries(schedule)) {
-                        if (courseKey === key) schedule[slot] = updatedKey;
+                        if (courseKey === key) delete schedule[slot];
                     }
                 }
             }
@@ -135,8 +214,7 @@ function renderClasses() {
             course.mark = mark.value.trim();
             course.credits = Number(credits.value) || 0;
             course.requirement = requirement.value;
-            saveStudentState();
-            renderClasses();
+            
         };
         for (const control of [grade, status, mark, credits]) {
             control.addEventListener("change", saveRecord);
@@ -167,6 +245,14 @@ function renderClasses() {
         });
         item.append(details, controls, remove);
         list.append(item);
+                saveStudentState();
+                renderClasses();
+            });
+            item.append(header, edit, remove);
+            courseList.append(item);
+        }
+        column.append(heading, courseList);
+        list.append(column);
     }
 }
 
