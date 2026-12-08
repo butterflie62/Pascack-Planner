@@ -203,6 +203,13 @@
                     </div>
                 </div>
 
+                <div class="freshman-start-choice" id="freshman-start-choice" hidden>
+                    <label>
+                        <input id="freshman-no-prior-classes" type="checkbox">
+                        <span>I’m in Grade 9 and haven’t taken any high-school classes yet</span>
+                    </label>
+                </div>
+
                 <section class="plan-options-panel" aria-labelledby="plan-options-title">
                     <div class="plan-options-heading">
                         <div>
@@ -264,7 +271,7 @@
                     <div class="planner-start-copy">
                         <p class="eyebrow eyebrow-dark">Step 1 · Add what you know</p>
                         <h3 id="add-class-title">What classes have you taken?</h3>
-                        <p class="planner-copy">Add completed classes or what you’re taking now. No transcript or account needed. We’ll use these to suggest realistic next courses.</p>
+                        <p class="planner-copy" id="quick-class-intro">Add completed classes or what you’re taking now. No transcript or account needed. We’ll use these to suggest realistic next courses.</p>
                     </div>
                     <form id="quick-class-form" class="quick-class-form">
                         <label class="planner-field">
@@ -299,6 +306,17 @@
                         <button class="button button-navy" type="submit">Add class</button>
                     </form>
                     <a class="text-link" href="#transcript-import">Have a transcript? Review the optional import <span aria-hidden="true">→</span></a>
+                </section>
+
+                <section class="freshman-course-section" id="freshman-course-section" aria-labelledby="freshman-course-title" hidden>
+                    <div class="freshman-course-heading">
+                        <div>
+                            <p class="eyebrow eyebrow-dark">A place to start</p>
+                            <h3 id="freshman-course-title">Common freshman classes</h3>
+                        </div>
+                        <p class="planner-copy">Explore typical Grade 9 starting points and add the classes that fit your plan. Math level and other placements depend on prior learning—confirm choices with your counselor.</p>
+                    </div>
+                    <div class="freshman-course-grid" id="freshman-common-course-list"></div>
                 </section>
 
                 <section class="planner-guidance-grid" aria-label="Schedule guidance">

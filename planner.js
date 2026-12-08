@@ -37,6 +37,22 @@ const authForm = document.querySelector("#auth-form");
 const authStatus = document.querySelector("#auth-status");
 const planStatus = document.querySelector("#plan-status");
 const currentGradeSelect = document.querySelector("#current-grade");
+const planOptionPicker = document.querySelector("#plan-option-picker");
+const planOptionName = document.querySelector("#plan-option-name");
+const savePlanOptionButton = document.querySelector("#save-plan-option");
+const updatePlanOptionButton = document.querySelector("#update-plan-option");
+const loadPlanOptionButton = document.querySelector("#load-plan-option");
+const deletePlanOptionButton = document.querySelector("#delete-plan-option");
+const planOptionComparison = document.querySelector("#plan-option-comparison");
+const planFocusSelect = document.querySelector("#plan-focus");
+const planRigorGoalSelect = document.querySelector("#plan-rigor-goal");
+const planGoalSummary = document.querySelector("#plan-goal-summary");
+const freshmanStartChoice = document.querySelector("#freshman-start-choice");
+const freshmanNoPriorClasses = document.querySelector("#freshman-no-prior-classes");
+const freshmanCourseSection = document.querySelector("#freshman-course-section");
+const freshmanCommonCourseList = document.querySelector("#freshman-common-course-list");
+const quickClassHeading = document.querySelector("#add-class-title");
+const quickClassIntro = document.querySelector("#quick-class-intro");
 const yearPlanGrid = document.querySelector("#year-plan-grid");
 const quickClassForm = document.querySelector("#quick-class-form");
 const quickSubjectSelect = document.querySelector("#quick-subject");
@@ -126,6 +142,33 @@ let autosaveTimer = null;
 let saveQueue = Promise.resolve();
 let activeCoursePicker = null;
 const historyEditGrades = new Set();
+const FRESHMAN_COURSE_GROUPS = [
+    {
+        subjectId: "english",
+        title: "English",
+        courseTitles: ["English I/Honors English I: Foundations of Literature"]
+    },
+    {
+        subjectId: "social-studies",
+        title: "History",
+        courseTitles: ["World History"]
+    },
+    {
+        subjectId: "mathematics",
+        title: "Math",
+        courseTitles: ["Algebra I", "Algebra I Enhanced", "Geometry", "Geometry Enhanced", "Honors Geometry"]
+    },
+    {
+        subjectId: "science",
+        title: "Science",
+        courseTitles: ["Biology", "Biology Enhanced", "Honors Biology"]
+    },
+    {
+        subjectId: "health-physical-education",
+        title: "Health & PE",
+        courseTitles: ["Health Education", "Physical Education"]
+    }
+];
 
 function setStatus(element, message, isError = false) {
     element.textContent = message;
@@ -618,8 +661,6 @@ function courseLevel(course) {
     return "other";
 }
 
-function populateCourseOptions(select, courses, currentCourse = null) {
-    select.replaceChildren();
 function courseTitleForRow(row) {
     return coursesById.get(row.courseId)?.title || row.customTitle || "";
 }
@@ -645,7 +686,7 @@ function appendCourseOptions(parent, courses) {
             const option = document.createElement("option");
             option.value = course.id;
             option.textContent = course.title;
-            select.append(option);
+            group.append(option);
         }
         parent.append(group);
     }
@@ -738,20 +779,21 @@ function renderCoursePickerOptions(row, slotNumber) {
         selectableCourses.filter((course) => !isSuggestedCourse(course, slotNumber))
     );
 
-    if (currentCourse && !courses.some((course) => course.id === currentCourse.id)) {
+    const currentCourse = coursesById.get(row.courseId);
+    if (currentCourse && !selectableCourses.some((course) => course.id === currentCourse.id)) {
         const group = document.createElement("optgroup");
         group.label = "Current selection";
         const option = document.createElement("option");
         option.value = currentCourse.id;
         option.textContent = currentCourse.title;
         group.append(option);
-        select.append(group);
+        coursePickerSelect.append(group);
     }
 
     const customOption = document.createElement("option");
     customOption.value = "__custom";
     customOption.textContent = "Other / custom course";
-    select.append(customOption);
+    coursePickerSelect.append(customOption);
 }
 
 function addCourseSelect(row, locked, onCourseChange) {
@@ -1045,6 +1087,7 @@ function confirmCoursePicker() {
     courseName.textContent = courseTitleForRow(row);
     chooseButton.textContent = "Change course";
     onCourseChange();
+    renderPlan();
     setDirty();
     closeCoursePicker();
 }
@@ -1572,6 +1615,7 @@ function renderPlan() {
             empty.colSpan = 4;
             emptyRow.append(empty);
             yearPlanGrid.append(emptyRow);
+        }
         const regularCourses = coursesForYear.filter((course) => !course.extraSlot);
         const extraSlots = coursesForYear.filter((course) => course.extraSlot);
         const slotsForYear = [...regularCourses];
@@ -1594,22 +1638,8 @@ function renderPlan() {
             const courseCell = document.createElement("td");
             courseCell.className = "year-plan-course-cell";
             const subjectCell = document.createElement("td");
-            const coursePicker = addCourseSelect(course, locked, index + 1);
-            subjectCell.append(coursePicker.subjectSelect);
-            courseCell.append(coursePicker.courseField);
             const catalogCourse = coursesById.get(course.courseId);
             subjectCell.textContent = catalogCourse?.subject || (course.customTitle ? "Custom course" : "—");
-            courseCell.append(addCourseSelect(course, locked, index + 1, () => {
-                if (!planCourses.includes(course) && (course.courseId || course.customTitle)) {
-                    planCourses.push(course);
-                }
-                const selectedCourse = coursesById.get(course.courseId);
-                subjectCell.textContent = selectedCourse?.subject || (course.customTitle ? "Custom course" : "—");
-                gradeSelect.disabled = locked;
-                gradeSelect.setAttribute("aria-label", `Grade for ${selectedCourse?.title || course.customTitle || "course"}`);
-                source.textContent = course.source === "transcript" ? "Transcript match" : "Planned";
-            }));
-
             const gradeCell = document.createElement("td");
             const gradeSelect = document.createElement("select");
             gradeSelect.className = "plan-grade-select";
@@ -1660,6 +1690,18 @@ function renderPlan() {
                 sourceCell.append(source);
             }
 
+            courseCell.append(addCourseSelect(course, locked, index + 1, () => {
+                if (!planCourses.includes(course) && (course.courseId || course.customTitle)) {
+                    planCourses.push(course);
+                }
+                const selectedCourse = coursesById.get(course.courseId);
+                subjectCell.textContent = selectedCourse?.subject || (course.customTitle ? "Custom course" : "—");
+                gradeSelect.disabled = locked;
+                gradeSelect.setAttribute("aria-label", `Grade for ${selectedCourse?.title || course.customTitle || "course"}`);
+                statusSelect.disabled = locked;
+                statusSelect.setAttribute("aria-label", `Status for ${selectedCourse?.title || course.customTitle || "course"}`);
+            }));
+
             const actionCell = document.createElement("td");
             if (isStoredSlot) {
                 const removeButton = document.createElement("button");
@@ -1700,6 +1742,7 @@ function renderPlan() {
     renderRecommendations();
     renderPlanOptionControls();
     renderPlanGoals();
+    renderFreshmanCourseSection();
     updatePlanningGuide();
 }
 
@@ -1735,6 +1778,79 @@ function addQuickClass(event) {
     quickStatusSelect.value = "current";
 }
 
+function updateFreshmanStartChoice() {
+    const isFreshman = currentGrade === 9;
+    freshmanStartChoice.hidden = !isFreshman;
+    if (!isFreshman) freshmanNoPriorClasses.checked = false;
+
+    const startingFresh = isFreshman && freshmanNoPriorClasses.checked;
+    freshmanCourseSection.hidden = !startingFresh;
+    quickClassForm.hidden = startingFresh;
+    quickClassForm.nextElementSibling.hidden = startingFresh;
+    quickClassHeading.textContent = startingFresh
+        ? "Add classes to your Grade 9 plan"
+        : "What classes have you taken?";
+    quickClassIntro.textContent = startingFresh
+        ? "You can still add completed classes or classes you’re taking. Your selection won’t add or change any transcript entries."
+        : "Add completed classes or what you’re taking now. No transcript or account needed. We’ll use these to suggest realistic next courses.";
+}
+
+function renderFreshmanCourseSection() {
+    freshmanCommonCourseList.replaceChildren();
+    if (freshmanCourseSection.hidden) return;
+
+    for (const group of FRESHMAN_COURSE_GROUPS) {
+        const courses = group.courseTitles
+            .map((title) => catalogCourses.find((course) => course.subjectId === group.subjectId && course.title === title))
+            .filter(Boolean);
+        if (!courses.length) continue;
+
+        const card = document.createElement("section");
+        card.className = "freshman-course-card";
+        const heading = document.createElement("h4");
+        heading.textContent = group.title;
+        card.append(heading);
+
+        for (const course of courses) {
+            const option = document.createElement("div");
+            option.className = "freshman-course-option";
+            const title = document.createElement("p");
+            title.className = "freshman-course-name";
+            title.textContent = course.title;
+            const guidance = document.createElement("p");
+            guidance.className = "freshman-course-guidance";
+            guidance.textContent = course.prerequisite
+                ? `Catalog prerequisite: ${course.prerequisite}`
+                : "Confirm course level and placement with your counselor.";
+
+            const addButton = document.createElement("button");
+            addButton.className = "button button-outline";
+            addButton.type = "button";
+            addButton.setAttribute("aria-label", `Add ${course.title} to Grade 9 plan`);
+            const alreadyAdded = planCourses.some((planned) => planned.courseId === course.id && planned.grade === 9);
+            addButton.disabled = alreadyAdded;
+            addButton.textContent = alreadyAdded ? "Already in plan" : "Add to Grade 9";
+            addButton.addEventListener("click", () => {
+                if (planCourses.some((planned) => planned.courseId === course.id && planned.grade === 9)) return;
+                planCourses.push(createCourseRow({
+                    grade: 9,
+                    courseId: course.id,
+                    source: "manual",
+                    status: "planned",
+                    requirement: requirementForCourse(course)
+                }));
+                renderPlan();
+                setDirty(`${course.title} added to Grade 9.`);
+            });
+
+            option.append(title, guidance, addButton);
+            card.append(option);
+        }
+
+        freshmanCommonCourseList.append(card);
+    }
+}
+
 function updatePlanningGuide() {
     const enteredCourses = planCourses.filter((course) => course.courseId || course.customTitle);
     const knownCourses = enteredCourses.filter((course) => ["completed", "current"].includes(course.status));
@@ -1766,7 +1882,10 @@ function updatePlanningGuide() {
     }
 
     const emptyState = document.querySelector("#planner-empty-state");
-    if (emptyState) emptyState.hidden = enteredCourses.length > 0;
+    if (emptyState) {
+        emptyState.hidden = enteredCourses.length > 0
+            || (currentGrade === 9 && freshmanNoPriorClasses.checked);
+    }
 }
 
 function renderTranscriptMatches() {
@@ -2380,6 +2499,19 @@ function initialize() {
     } catch (error) {
         setStatus(planStatus, `Could not load the device draft: ${error.message}`, true);
     }
+    updateFreshmanStartChoice();
+    freshmanNoPriorClasses.addEventListener("change", () => {
+        updateFreshmanStartChoice();
+        renderPlan();
+    });
+    currentGradeSelect.addEventListener("change", () => {
+        currentGrade = Number(currentGradeSelect.value);
+        quickGradeSelect.value = String(currentGrade);
+        quickStatusSelect.value = "current";
+        updateFreshmanStartChoice();
+        renderPlan();
+        setDirty();
+    });
     renderPlan();
 
     authForm.addEventListener("submit", (event) => {
@@ -2389,29 +2521,6 @@ function initialize() {
     signUpButton.addEventListener("click", () => handleAuth("signup"));
     googleSignInButton.addEventListener("click", handleGoogleSignIn);
 
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase?.createClient) {
-        setStatus(
-            authStatus,
-            "Sign-in is not configured yet. Add your Supabase project URL and public publishable/anon key, apply the SQL migration, and enable Google in Supabase Auth.",
-            true
-        );
-        return;
-    }
-
-    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    document.querySelector("#sign-out-button").addEventListener("click", async () => {
-        window.clearTimeout(autosaveTimer);
-        autosaveTimer = null;
-        if (planDirty) await savePlan();
-        await saveQueue;
-        if (planDirty) return;
-        if (pendingTranscriptFile && !window.confirm("Sign out and discard the selected, not-yet-uploaded transcript PDF?")) return;
-        const { error } = await supabaseClient.auth.signOut();
-        if (error) {
-            setStatus(planStatus, `Could not sign out: ${error.message}`, true);
-            return;
-        }
-        showSignedOutState();
     quickSubjectSelect.addEventListener("change", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
     quickCourseSearch.addEventListener("input", () => populateCourseOptions(quickSubjectSelect, quickCourseSelect));
     planOptionPicker.addEventListener("change", renderPlanOptionControls);
@@ -2439,13 +2548,6 @@ function initialize() {
             : selectedGrade === currentGrade ? "current" : "planned";
     });
     quickClassForm.addEventListener("submit", addQuickClass);
-    currentGradeSelect.addEventListener("change", () => {
-        currentGrade = Number(currentGradeSelect.value);
-        quickGradeSelect.value = String(currentGrade);
-        quickStatusSelect.value = "current";
-        renderPlan();
-        setDirty();
-    });
     document.querySelector("#scan-transcript-button").addEventListener("click", scanTranscript);
     transcriptFileInput.addEventListener("change", () => {
         pendingTranscriptFile = null;
@@ -2480,6 +2582,11 @@ function initialize() {
 
     supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     signOutButton.addEventListener("click", async () => {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+        if (planDirty) await savePlan();
+        await saveQueue;
+        if (planDirty) return;
         if (pendingTranscriptFile && !window.confirm("The selected transcript PDF has not been saved. Sign out and discard the PDF? Your course draft will stay on this device.")) return;
         const { error } = await supabaseClient.auth.signOut();
         if (error) {
